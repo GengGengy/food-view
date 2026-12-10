@@ -1,0 +1,77 @@
+<div class="app-shell">
+  <app-topbar label="今天吃什么" />
+
+  <div class="page-head">
+    <div>
+      <h1>我的空间</h1>
+      <p>每个空间独立管理分类、菜品、菜谱和每日投票</p>
+    </div>
+    <button class="btn primary" (click)="showCreate.set(true)">＋ 新建空间</button>
+  </div>
+
+  @if (loading()) {
+    <div class="empty">加载中…</div>
+  } @else if (spaces().length === 0) {
+    <div class="empty">还没有空间，点击右上角「新建空间」开始吧</div>
+  } @else {
+    <div class="grid cols-3">
+      @for (space of spaces(); track space.id) {
+        <div class="card space-card" (click)="open(space)" (keydown.enter)="open(space)" role="button" tabindex="0" [attr.aria-label]="'进入空间：' + space.name" title="点击进入空间">
+          <div class="btn-row">
+            <span class="badge orange">{{ space.myRole === 'OWNER' ? '我创建的' : '共享给我' }}</span>
+            @if (space.canManage) { <span class="badge green">可配置内容</span> }
+            <span class="badge gray">{{ space.memberCount }} 位成员</span>
+          </div>
+          <h3>{{ space.name }}</h3>
+          <div class="space-desc">{{ space.description || '暂无描述' }}</div>
+          <div class="btn-row" style="justify-content: space-between; align-items: center">
+            <span class="enter-cta">进入空间 <span aria-hidden="true">→</span></span>
+            @if (space.myRole === 'OWNER' || auth.user()?.isAdmin) {
+              <button class="btn small danger" (click)="remove(space, $event)" title="仅创建人或系统管理员可删除空间">删除</button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  @if (showCreate()) {
+    <div class="modal-backdrop" (click)="showCreate.set(false)">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <h2>新建空间</h2>
+        <form [formGroup]="form" (ngSubmit)="create()">
+          <div class="field">
+            <label for="spaceName">空间名称</label>
+            <input id="spaceName" formControlName="name" placeholder="例如：今天吃什么（最多 40 字）" [class.invalid]="fieldErrors()['name']" (input)="clearError('name')" />
+            @if (fieldErrors()['name']) { <span class="error-text">{{ fieldErrors()['name'] }}</span> }
+          </div>
+          <div class="field">
+            <label for="spaceDesc">描述（可选）</label>
+            <textarea id="spaceDesc" formControlName="description" placeholder="这个空间用来做什么（最多 200 字）" [class.invalid]="fieldErrors()['description']" (input)="clearError('description')"></textarea>
+            @if (fieldErrors()['description']) { <span class="error-text">{{ fieldErrors()['description'] }}</span> }
+          </div>
+          <label class="checkline">
+            <input type="checkbox" [checked]="copyEnabled()" (change)="copyEnabled.set($any($event.target).checked)" />
+            从其他空间复制数据（可选项）
+          </label>
+          @if (copyEnabled()) {
+            <div class="field">
+              <label for="copyFrom">源空间</label>
+              <select id="copyFrom" [value]="copyFrom()" (change)="copyFrom.set($any($event.target).value); clearError('copyFrom')" [class.invalid]="fieldErrors()['copyFrom']">
+                <option value="">请选择空间</option>
+                @for (space of spaces(); track space.id) { <option [value]="space.id">{{ space.name }}</option> }
+              </select>
+              @if (fieldErrors()['copyFrom']) { <span class="error-text">{{ fieldErrors()['copyFrom'] }}</span> }
+              <span class="field-hint">将复制分类、食材库、菜谱、菜品和成员；投票与历史记录不复制。</span>
+            </div>
+          }
+          @if (error()) { <p class="error-text">{{ error() }}</p> }
+          <div class="btn-row" style="justify-content: flex-end">
+            <button type="button" class="btn ghost" (click)="showCreate.set(false)">取消</button>
+            <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? '创建中…' : '创建' }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

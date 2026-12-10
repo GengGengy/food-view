@@ -1,0 +1,133 @@
+<div class="layout">
+  <div class="card">
+    <div class="card-title"><h3>菜品分类</h3></div>
+    <p class="muted small" style="margin-top: 0">分类需授权添加，仅创建者或有配置权限的成员可维护；菜品必须归属于一个分类。</p>
+    <div class="category-list">
+      <div class="category-item" [class.selected]="!selected()" (click)="selected.set('')">全部菜品</div>
+      @for (category of categories(); track category.id) {
+        @if (editingCategory()?.id === category.id) {
+          <div style="display: flex; gap: 6px">
+            <input [value]="editingCategory()!.name" (input)="editingCategory.set({ id: category.id, name: $any($event.target).value })" />
+            <button class="btn small primary" (click)="saveCategory()">保存</button>
+          </div>
+        } @else {
+          <div class="category-item" [class.selected]="selected() === category.id" (click)="selected.set(category.id)">
+            <span>{{ category.name }}</span>
+            @if (ctx.canManage()) {
+              <span class="btn-row">
+                <button class="btn small icon ghost" title="重命名" (click)="editingCategory.set({ id: category.id, name: category.name }); $event.stopPropagation()">✎</button>
+                <button class="btn small icon ghost" title="删除" (click)="deleteCategory(category); $event.stopPropagation()">×</button>
+              </span>
+            }
+          </div>
+        }
+      } @empty {
+        <div class="muted small">还没有分类</div>
+      }
+    </div>
+
+    @if (ctx.canManage()) {
+      <div style="margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px">
+        <div class="field" style="margin-bottom: 8px">
+          <input [value]="newCategory()" (input)="newCategory.set($any($event.target).value); categoryError.set('')" placeholder="新分类名称（最多 20 字）" [class.invalid]="categoryError()" />
+          @if (categoryError()) { <span class="error-text">{{ categoryError() }}</span> }
+        </div>
+        <button class="btn small" (click)="addCategory()">＋ 添加分类</button>
+      </div>
+    }
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <div>
+        <h3>{{ selected() ? categoryName(selected()) : '全部菜品' }}</h3>
+        <span class="muted small">共 {{ visibleDishes().length }} 道</span>
+      </div>
+      <div class="btn-row">
+        <input [value]="keyword()" (input)="keyword.set($any($event.target).value)" placeholder="搜索菜品/标签" style="padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px" />
+        @if (ctx.canManage()) { <button class="btn primary" (click)="openDish()">＋ 新增菜品</button> }
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="empty">加载中…</div>
+    } @else if (visibleDishes().length === 0) {
+      <div class="empty">这里还没有菜品</div>
+    } @else {
+      <div class="grid cols-2">
+        @for (dish of visibleDishes(); track dish.id) {
+          <div class="dish-item">
+            <div style="flex: 1">
+              @if (dish.imageUrl) {
+                <img [src]="dish.imageUrl" [alt]="dish.name" style="width: 100%; height: 110px; object-fit: cover; border-radius: 10px; margin-bottom: 8px" />
+              }
+              <h4>{{ dish.name }}</h4>
+              <p>{{ dish.description || '暂无描述' }}</p>
+              <div style="margin-top: 8px">
+                <span class="badge gray">{{ categoryName(dish.categoryId) }}</span>
+                <span class="badge blue">菜谱：{{ recipeNames(dish.recipeIds) }}</span>
+                @for (tag of dish.tags; track tag) { <span class="tag">{{ tag }}</span> }
+              </div>
+            </div>
+            @if (ctx.canManage()) {
+              <div class="btn-row">
+                <button class="btn small ghost" (click)="openDish(dish)">编辑</button>
+                <button class="btn small danger" (click)="deleteDish(dish)">删除</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
+
+@if (showDish()) {
+  <div class="modal-backdrop" (click)="showDish.set(false)">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <h2>{{ dishDraft().id ? '编辑菜品' : '新增菜品' }}</h2>
+      <div class="field">
+        <label>所属分类</label>
+        <select [value]="dishDraft().categoryId" (change)="dishDraft.set({ ...dishDraft(), categoryId: $any($event.target).value }); clearError('categoryId')" [class.invalid]="fieldErrors()['categoryId']">
+          <option value="">请选择分类</option>
+          @for (category of categories(); track category.id) { <option [value]="category.id">{{ category.name }}</option> }
+        </select>
+        @if (fieldErrors()['categoryId']) { <span class="error-text">{{ fieldErrors()['categoryId'] }}</span> }
+      </div>
+      <div class="field">
+        <label>菜名</label>
+        <input [value]="dishDraft().name" (input)="dishDraft.set({ ...dishDraft(), name: $any($event.target).value }); clearError('name')" placeholder="例如：番茄炒蛋（最多 40 字）" [class.invalid]="fieldErrors()['name']" />
+        @if (fieldErrors()['name']) { <span class="error-text">{{ fieldErrors()['name'] }}</span> }
+      </div>
+      <div class="field">
+        <label>描述（可选）</label>
+        <input [value]="dishDraft().description" (input)="dishDraft.set({ ...dishDraft(), description: $any($event.target).value }); clearError('description')" [class.invalid]="fieldErrors()['description']" />
+        @if (fieldErrors()['description']) { <span class="error-text">{{ fieldErrors()['description'] }}</span> }
+      </div>
+      <div class="field">
+        <label>图片链接（可选）</label>
+        <input [value]="dishDraft().imageUrl" (input)="dishDraft.set({ ...dishDraft(), imageUrl: $any($event.target).value }); clearError('imageUrl')" placeholder="https://…" [class.invalid]="fieldErrors()['imageUrl']" />
+        @if (fieldErrors()['imageUrl']) { <span class="error-text">{{ fieldErrors()['imageUrl'] }}</span> }
+      </div>
+      <div class="field">
+        <label>标签（空格或逗号分隔）</label>
+        <input [value]="dishDraft().tags" (input)="dishDraft.set({ ...dishDraft(), tags: $any($event.target).value }); clearError('tags')" placeholder="家常 快手" [class.invalid]="fieldErrors()['tags']" />
+        @if (fieldErrors()['tags']) { <span class="error-text">{{ fieldErrors()['tags'] }}</span> }
+      </div>
+      <div class="field">
+        <label>绑定菜谱（可选，可多选）</label>
+        @for (recipe of recipes(); track recipe.id) {
+          <label class="checkline" style="margin: 4px 0">
+            <input type="checkbox" [checked]="dishDraft().recipeIds.includes(recipe.id)" (change)="toggleRecipe(recipe.id, $any($event.target).checked)" />
+            {{ recipe.title }}
+            @if (recipe.description) { <span class="muted small">— {{ recipe.description }}</span> }
+          </label>
+        } @empty { <span class="field-hint">暂无菜谱，可先在「菜谱」页创建</span> }
+      </div>
+      <div class="btn-row" style="justify-content: flex-end">
+        <button class="btn ghost" (click)="showDish.set(false)">取消</button>
+        <button class="btn primary" (click)="saveDish()">保存</button>
+      </div>
+    </div>
+  </div>
+}

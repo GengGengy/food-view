@@ -1,0 +1,74 @@
+<div class="card">
+  <div class="card-title">
+    <h2>共享成员</h2>
+    <span class="badge gray">{{ members().length }} 人</span>
+  </div>
+  <p class="muted small" style="margin-top: 0">
+    浏览权限：可查看分类、菜品、菜谱、转盘和投票；内容配置权限：可新增/编辑这些内容并发起投票。
+  </p>
+
+  @if (ctx.isOwner()) {
+    <div style="border-top: 1px solid var(--line); padding-top: 16px; margin-top: 8px">
+      <h3>添加成员</h3>
+      <div class="field">
+        <label for="memberEmail">对方邮箱（需已注册）</label>
+        <input id="memberEmail" type="email" [value]="email()" (input)="email.set($any($event.target).value); clearError('email')" placeholder="friend@example.com" [class.invalid]="fieldErrors()['email']" />
+        @if (fieldErrors()['email']) { <span class="error-text">{{ fieldErrors()['email'] }}</span> }
+      </div>
+      <div class="field">
+        <label for="memberNote">成员备注（可选）</label>
+        <input id="memberNote" [value]="note()" (input)="note.set($any($event.target).value); clearError('note')" placeholder="例如：负责采购 / 不吃辣（最多 100 字）" [class.invalid]="fieldErrors()['note']" />
+        @if (fieldErrors()['note']) { <span class="error-text">{{ fieldErrors()['note'] }}</span> }
+      </div>
+      <label class="checkline">
+        <input type="checkbox" [checked]="canView()" (change)="canView.set($any($event.target).checked); clearError('permissions')" />
+        允许浏览空间内容
+      </label>
+      <label class="checkline">
+        <input type="checkbox" [checked]="canManage()" (change)="canManage.set($any($event.target).checked); clearError('permissions')" />
+        允许配置空间内容（包含浏览权限）
+      </label>
+      @if (fieldErrors()['permissions']) { <span class="error-text">{{ fieldErrors()['permissions'] }}</span> }
+      @if (error()) { <p class="error-text">{{ error() }}</p> }
+      <button class="btn primary" style="margin-top: 8px" (click)="add()" [disabled]="busy()">
+        {{ busy() ? '添加中…' : '添加共享成员' }}
+      </button>
+    </div>
+  }
+
+  <div style="margin-top: 20px">
+    @for (member of members(); track member.id) {
+      <div class="result-row" style="flex-wrap: wrap">
+        <div style="flex: 1; min-width: 180px">
+          <b>{{ member.displayName || member.email }}</b>
+          <div class="muted small">{{ member.email }}</div>
+          @if (ctx.isOwner() || ctx.space()?.isAdminView) {
+            <input [value]="member.note ?? ''" (change)="updateNote(member, $any($event.target).value)" placeholder="添加成员备注" style="margin-top: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; width: 100%" />
+          } @else if (member.note) {
+            <div class="muted small">备注：{{ member.note }}</div>
+          }
+        </div>
+        <span class="badge" [class.orange]="member.role === 'OWNER'" [class.blue]="member.role === 'MEMBER'">
+          {{ member.role === 'OWNER' ? '创建者' : '共享成员' }}
+        </span>
+        @if (member.role === 'OWNER') {
+          <span class="badge green">全部权限</span>
+        } @else if (ctx.isOwner() || ctx.space()?.isAdminView) {
+          <label class="checkline" style="margin: 0">
+            <input type="checkbox" [checked]="member.canView" (change)="update(member, 'canView', $any($event.target).checked)" />
+            浏览
+          </label>
+          <label class="checkline" style="margin: 0">
+            <input type="checkbox" [checked]="member.canManage" (change)="update(member, 'canManage', $any($event.target).checked)" />
+            配置内容
+          </label>
+          <button class="btn small danger" (click)="remove(member)">移除</button>
+        } @else {
+          <span class="badge gray">{{ member.canManage ? '可配置内容' : (member.canView ? '仅浏览' : '无浏览权限') }}</span>
+        }
+      </div>
+    } @empty {
+      <div class="empty">暂无共享成员</div>
+    }
+  </div>
+</div>

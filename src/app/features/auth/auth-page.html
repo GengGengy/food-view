@@ -1,0 +1,65 @@
+<div class="auth-wrap">
+  <div class="card auth-card">
+    <div class="auth-head">
+      <div class="brand-mark" style="margin: 0 auto"><img src="/favicon.svg" alt="FoodView" /></div>
+      <h1>{{ isRegister ? '创建账号' : '欢迎回来' }}</h1>
+      <p>{{ isRegister ? '注册后即可创建你的选菜空间' : '登录后继续决定今天吃什么' }}</p>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      @if (isRegister) {
+        <div class="field">
+          <label for="displayName">昵称</label>
+          <input id="displayName" formControlName="displayName" placeholder="怎么称呼你（最多 30 字）" [class.invalid]="fieldErrors()['displayName']" (input)="clearError('displayName')" />
+          @if (fieldErrors()['displayName']) { <span class="error-text">{{ fieldErrors()['displayName'] }}</span> }
+        </div>
+      }
+      <div class="field">
+        <label for="email">邮箱</label>
+        <div style="display: flex; gap: 8px">
+          <input id="email" type="email" formControlName="email" placeholder="you@example.com" autocomplete="email" [class.invalid]="fieldErrors()['email']" (input)="clearError('email')" />
+          @if (isRegister) {
+            <button type="button" class="btn" (click)="sendCode()" [disabled]="sending() || countdown() > 0" style="white-space: nowrap">
+              {{ sending() ? '发送中…' : (countdown() > 0 ? countdown() + 's 后重发' : '发送验证码') }}
+            </button>
+          }
+        </div>
+        @if (fieldErrors()['email']) { <span class="error-text">{{ fieldErrors()['email'] }}</span> }
+      </div>
+      @if (isRegister) {
+        <div class="field">
+          <label for="code">邮箱验证码</label>
+          <input id="code" formControlName="code" placeholder="6 位验证码" inputmode="numeric" maxlength="6" [class.invalid]="fieldErrors()['code']" (input)="clearError('code')" />
+          @if (fieldErrors()['code']) { <span class="error-text">{{ fieldErrors()['code'] }}</span> }
+          @if (devCode()) {
+            <span class="field-hint">演示模式验证码：<b>{{ devCode() }}</b>（真实后端会通过邮件发送）</span>
+          }
+        </div>
+      }
+      <div class="field">
+        <label for="password">密码</label>
+        <input id="password" type="password" formControlName="password" placeholder="6 ~ 64 位" [autocomplete]="isRegister ? 'new-password' : 'current-password'" [class.invalid]="fieldErrors()['password']" (input)="clearError('password')" />
+        @if (fieldErrors()['password']) { <span class="error-text">{{ fieldErrors()['password'] }}</span> }
+      </div>
+      @if (error()) { <p class="error-text">{{ error() }}</p> }
+      <button class="btn primary" style="width: 100%; margin-top: 4px" type="submit" [disabled]="busy()">
+        {{ busy() ? '处理中…' : (isRegister ? '注册' : '登录') }}
+      </button>
+    </form>
+
+    <div class="auth-foot">
+      @if (isRegister) {
+        已有账号？<a routerLink="/login">去登录</a>
+      } @else {
+        还没有账号？<a routerLink="/register">免费注册</a>
+      }
+    </div>
+
+    @if (demoMode) {
+      <div class="demo-note">
+        当前为演示模式（数据保存在浏览器本地）。普通账号：<b>demo@food.dev</b> / <b>123456</b><br />
+        系统管理员：<b>admin@food.dev</b> / <b>123456</b>（可管理所有账号与空间）
+      </div>
+    }
+  </div>
+</div>

@@ -1,0 +1,119 @@
+<div class="card">
+  <div class="card-title">
+    <div>
+      <h2>菜谱 · 做法</h2>
+      <span class="muted small">菜谱由食材库中的基础食品/调料组成</span>
+    </div>
+    <div class="btn-row">
+      <input [value]="keyword()" (input)="keyword.set($any($event.target).value)" placeholder="搜索菜谱" style="padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px" />
+      @if (ctx.canManage()) { <button class="btn primary" (click)="openEditor()">＋ 新增菜谱</button> }
+    </div>
+  </div>
+
+  @if (visibleRecipes().length === 0) {
+    <div class="empty">还没有菜谱，先在「食材库」添加食品和调料，再创建菜谱吧</div>
+  } @else {
+    <div class="grid cols-2">
+      @for (recipe of visibleRecipes(); track recipe.id) {
+        <div style="border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--surface-2)">
+          <div class="card-title">
+            <h3 style="margin: 0">{{ recipe.title }}</h3>
+            @if (ctx.canManage()) {
+              <span class="btn-row">
+                <button class="btn small ghost" (click)="openEditor(recipe)">编辑</button>
+                <button class="btn small danger" (click)="remove(recipe)">删除</button>
+              </span>
+            }
+          </div>
+          @if (recipe.description) {
+            <p style="margin: 0 0 6px; color: var(--brand-dark); font-size: 13px">说明：{{ recipe.description }}</p>
+          }
+          <p class="muted small" style="margin-top: 0">绑定菜品：{{ boundDishes(recipe.id) }}</p>
+          <div class="recipe-body">
+            <b>食材明细</b>
+            <div style="margin: 6px 0">
+              @for (item of recipe.items; track item.id) {
+                <span class="tag">{{ item.itemName }} {{ item.quantity }}{{ item.unit }}</span>
+              } @empty { <span class="muted small">未填写食材</span> }
+            </div>
+            <b>步骤</b>
+            <div>{{ recipe.steps || '未填写' }}</div>
+          </div>
+          <div class="recipe-meta">
+            @if (recipe.minutes) { <span class="badge gray">{{ recipe.minutes }} 分钟</span> }
+            @if (recipe.servings) { <span class="badge gray">{{ recipe.servings }} 人份</span> }
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>
+
+@if (showEditor()) {
+  <div class="modal-backdrop" (click)="showEditor.set(false)">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <h2>{{ draft().id ? '编辑菜谱' : '新增菜谱' }}</h2>
+      <div class="field">
+        <label>菜谱标题</label>
+        <input [value]="draft().title" (input)="draft.set({ ...draft(), title: $any($event.target).value }); clearError('title')" placeholder="最多 40 字" [class.invalid]="fieldErrors()['title']" />
+        @if (fieldErrors()['title']) { <span class="error-text">{{ fieldErrors()['title'] }}</span> }
+      </div>
+      <div class="field">
+        <label>说明（口味、适合场景等）</label>
+        <input [value]="draft().description" (input)="draft.set({ ...draft(), description: $any($event.target).value }); clearError('description')" placeholder="例如：清淡微甜，适合夏天" [class.invalid]="fieldErrors()['description']" />
+        @if (fieldErrors()['description']) { <span class="error-text">{{ fieldErrors()['description'] }}</span> }
+      </div>
+
+      <div class="field">
+        <label>食材明细（从食材库选择，填写数量与单位）</label>
+        @for (row of draft().rows; track $index; let i = $index) {
+          <div class="ingredient-row" style="flex-wrap: wrap">
+            <select [value]="row.itemId" (change)="onItemChange(i, $any($event.target).value); clearError('row_' + i + '_item')" [class.invalid]="fieldErrors()['row_' + i + '_item']">
+              <option value="">请选择</option>
+              <optgroup label="基础食品">
+                @for (item of ingredients(); track item.id) {
+                  @if (item.kind === 'FOOD') { <option [value]="item.id">{{ item.name }}</option> }
+                }
+              </optgroup>
+              <optgroup label="调料">
+                @for (item of ingredients(); track item.id) {
+                  @if (item.kind === 'SEASONING') { <option [value]="item.id">{{ item.name }}</option> }
+                }
+              </optgroup>
+            </select>
+            <input type="number" min="0" [value]="row.quantity" (input)="updateRow(i, 'quantity', $any($event.target).value); clearError('row_' + i + '_qty')" [class.invalid]="fieldErrors()['row_' + i + '_qty']" />
+            <input [value]="row.unit" (input)="updateRow(i, 'unit', $any($event.target).value); clearError('row_' + i + '_unit')" [class.invalid]="fieldErrors()['row_' + i + '_unit']" />
+            <button class="btn small danger" (click)="removeRow(i)">×</button>
+            @if (fieldErrors()['row_' + i + '_item']) { <span class="error-text">{{ fieldErrors()['row_' + i + '_item'] }}</span> }
+            @if (fieldErrors()['row_' + i + '_qty']) { <span class="error-text">{{ fieldErrors()['row_' + i + '_qty'] }}</span> }
+            @if (fieldErrors()['row_' + i + '_unit']) { <span class="error-text">{{ fieldErrors()['row_' + i + '_unit'] }}</span> }
+          </div>
+        } @empty { <span class="muted small">请先添加至少一行食材</span> }
+        @if (fieldErrors()['rows']) { <span class="error-text">{{ fieldErrors()['rows'] }}</span> }
+        <button class="btn small" style="align-self: flex-start" (click)="addRow()">＋ 添加食材</button>
+      </div>
+
+      <div class="field">
+        <label>做法步骤</label>
+        <textarea [value]="draft().steps" (input)="draft.set({ ...draft(), steps: $any($event.target).value }); clearError('steps')" placeholder="1. …&#10;2. …" [class.invalid]="fieldErrors()['steps']"></textarea>
+        @if (fieldErrors()['steps']) { <span class="error-text">{{ fieldErrors()['steps'] }}</span> }
+      </div>
+      <div class="grid cols-2">
+        <div class="field">
+          <label>耗时（分钟）</label>
+          <input type="number" min="0" [value]="draft().minutes" (input)="draft.set({ ...draft(), minutes: $any($event.target).valueAsNumber }); clearError('minutes')" [class.invalid]="fieldErrors()['minutes']" />
+          @if (fieldErrors()['minutes']) { <span class="error-text">{{ fieldErrors()['minutes'] }}</span> }
+        </div>
+        <div class="field">
+          <label>份量（人）</label>
+          <input type="number" min="0" [value]="draft().servings" (input)="draft.set({ ...draft(), servings: $any($event.target).valueAsNumber }); clearError('servings')" [class.invalid]="fieldErrors()['servings']" />
+          @if (fieldErrors()['servings']) { <span class="error-text">{{ fieldErrors()['servings'] }}</span> }
+        </div>
+      </div>
+      <div class="btn-row" style="justify-content: flex-end">
+        <button class="btn ghost" (click)="showEditor.set(false)">取消</button>
+        <button class="btn primary" (click)="save()">保存</button>
+      </div>
+    </div>
+  </div>
+}

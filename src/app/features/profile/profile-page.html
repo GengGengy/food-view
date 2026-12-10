@@ -1,0 +1,34 @@
+<div class="app-shell">
+  <app-topbar label="返回空间" />
+
+  <div class="page-head">
+    <div>
+      <h1>我的</h1>
+      <p>管理个人资料与登录密码</p>
+    </div>
+  </div>
+
+  <div class="card" style="max-width: 560px">
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <div class="field">
+        <label for="profileEmail">邮箱（不可修改）</label>
+        <input id="profileEmail" formControlName="email" readonly />
+        <span class="field-hint">邮箱作为登录账号，暂不支持修改</span>
+      </div>
+      <div class="field">
+        <label for="profileName">昵称</label>
+        <input id="profileName" formControlName="displayName" placeholder="怎么称呼你（最多 30 字）" [class.invalid]="fieldErrors()['displayName']" (input)="clearError('displayName')" />
+        @if (fieldErrors()['displayName']) { <span class="error-text">{{ fieldErrors()['displayName'] }}</span> }
+      </div>
+      <div class="field">
+        <label for="profilePassword">新密码（可选）</label>
+        <input id="profilePassword" type="password" formControlName="password" placeholder="6 ~ 64 位；留空表示不修改" autocomplete="new-password" [class.invalid]="fieldErrors()['password']" (input)="clearError('password')" />
+        @if (fieldErrors()['password']) { <span class="error-text">{{ fieldErrors()['password'] }}</span> }
+      </div>
+      @if (error()) { <p class="error-text">{{ error() }}</p> }
+      <div class="btn-row" style="justify-content: flex-end">
+        <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? '保存中…' : '保存修改' }}</button>
+      </div>
+    </form>
+  </div>
+</div>

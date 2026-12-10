@@ -1,0 +1,36 @@
+<div class="app-shell">
+  <app-topbar label="我的空间" />
+
+  @if (loading()) {
+    <div class="empty">加载空间中…</div>
+  } @else if (ctx.space(); as space) {
+    <div class="page-head">
+      <div>
+        <h1>{{ space.name }}</h1>
+        <p>{{ space.description || '暂无描述' }}</p>
+      </div>
+      <div class="btn-row">
+        @if (space.isAdminView) { <span class="badge blue">系统管理员视图</span> }
+        <span class="badge orange">{{ space.myRole === 'OWNER' ? '创建者' : '共享成员' }}</span>
+        @if (space.canManage) {
+          <span class="badge green">可配置内容</span>
+        } @else {
+          <span class="badge gray">仅浏览</span>
+        }
+        <span class="badge blue">{{ space.memberCount }} 位成员</span>
+      </div>
+    </div>
+
+    <nav class="tabs">
+      <a [routerLink]="tab('dishes')" routerLinkActive="active">选菜</a>
+      <a [routerLink]="tab('ingredients')" routerLinkActive="active">食材库</a>
+      <a [routerLink]="tab('recipes')" routerLinkActive="active">菜谱</a>
+      <a [routerLink]="tab('wheel')" routerLinkActive="active">转盘</a>
+      <a [routerLink]="tab('votes')" routerLinkActive="active">每日投票</a>
+      <a [routerLink]="tab('history')" routerLinkActive="active">历史记录</a>
+      <a [routerLink]="tab('members')" routerLinkActive="active">共享成员</a>
+    </nav>
+
+    <router-outlet />
+  }
+</div>

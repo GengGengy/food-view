@@ -1,0 +1,24 @@
+<header class="topbar">
+  <a routerLink="/spaces" class="brand" aria-label="返回空间列表">
+    <span class="brand-mark"><img src="/favicon.svg" alt="FoodView" /></span>
+    <span>{{ label() }}</span>
+  </a>
+
+  <div class="topbar-right">
+    @if (auth.user()?.isAdmin) {
+      <span class="badge blue">系统管理员</span>
+      @if (showAdminLink()) {
+        <a routerLink="/admin" class="nav-btn">
+          <span class="nav-ico">⚙</span><span class="nav-text">管理后台</span>
+        </a>
+      }
+    }
+    <a routerLink="/profile" class="nav-btn" [class.active]="false">
+      <span class="avatar">{{ (auth.user()?.displayName || '食').slice(0, 1) }}</span>
+      <span class="nav-text">我的</span>
+    </a>
+    <button type="button" class="nav-btn logout" (click)="auth.logout()" title="退出登录">
+      <span class="nav-ico">↪</span><span class="nav-text">退出</span>
+    </button>
+  </div>
+</header>

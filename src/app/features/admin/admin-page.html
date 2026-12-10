@@ -1,0 +1,84 @@
+<div class="app-shell">
+  <app-topbar label="返回空间" [showAdminLink]="false" />
+
+  <div class="page-head">
+    <div>
+      <h1>管理后台</h1>
+      <p>管理所有账号与空间；进入任意空间后可查看、添加、修改、删除全部内容</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <h2>全部账号</h2>
+      <div class="btn-row">
+        <span class="badge gray">{{ users().length }} 个</span>
+        <button class="btn small primary" (click)="openEditor()">＋ 新建账号</button>
+      </div>
+    </div>
+    @for (user of users(); track user.id) {
+      <div class="result-row" style="flex-wrap: wrap">
+        <div style="flex: 1; min-width: 180px">
+          <b>{{ user.displayName }}</b>
+          <div class="muted small">{{ user.email }}</div>
+        </div>
+        @if (user.isAdmin) { <span class="badge blue">管理员</span> }
+        <button class="btn small" (click)="openEditor(user)">编辑</button>
+        @if (user.id !== auth.user()?.id) {
+          <button class="btn small danger" (click)="removeUser(user)">删除</button>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="card">
+    <div class="card-title"><h2>全部空间</h2><span class="badge gray">{{ spaces().length }} 个</span></div>
+    @if (loading()) {
+      <div class="empty">加载中…</div>
+    } @else if (spaces().length === 0) {
+      <div class="empty">暂无空间</div>
+    } @else {
+      @for (space of spaces(); track space.id) {
+        <div class="result-row" style="flex-wrap: wrap">
+          <div style="flex: 1; min-width: 180px">
+            <b>{{ space.name }}</b>
+            <div class="muted small">创建者：{{ ownerEmail(space.ownerId) }} · {{ space.memberCount }} 位成员</div>
+          </div>
+          <a class="btn small primary" [routerLink]="['/spaces', space.id, 'dishes']">管理空间</a>
+          <button class="btn small danger" (click)="removeSpace(space)">删除</button>
+        </div>
+      }
+    }
+  </div>
+</div>
+
+@if (showEditor()) {
+  <div class="modal-backdrop" (click)="showEditor.set(false)">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <h2>{{ draft().id ? '编辑账号' : '新建账号' }}</h2>
+      <div class="field">
+        <label>邮箱</label>
+        <input type="email" [value]="draft().email" (input)="draft.set({ ...draft(), email: $any($event.target).value }); clearError('email')" [class.invalid]="fieldErrors()['email']" />
+        @if (fieldErrors()['email']) { <span class="error-text">{{ fieldErrors()['email'] }}</span> }
+      </div>
+      <div class="field">
+        <label>昵称</label>
+        <input [value]="draft().displayName" (input)="draft.set({ ...draft(), displayName: $any($event.target).value }); clearError('displayName')" placeholder="最多 30 字" [class.invalid]="fieldErrors()['displayName']" />
+        @if (fieldErrors()['displayName']) { <span class="error-text">{{ fieldErrors()['displayName'] }}</span> }
+      </div>
+      <div class="field">
+        <label>{{ draft().id ? '重置密码（留空则不修改）' : '初始密码' }}</label>
+        <input type="password" [value]="draft().password" (input)="draft.set({ ...draft(), password: $any($event.target).value }); clearError('password')" placeholder="6 ~ 64 位" [class.invalid]="fieldErrors()['password']" />
+        @if (fieldErrors()['password']) { <span class="error-text">{{ fieldErrors()['password'] }}</span> }
+      </div>
+      <label class="checkline">
+        <input type="checkbox" [checked]="draft().isAdmin" (change)="draft.set({ ...draft(), isAdmin: $any($event.target).checked })" />
+        系统管理员权限
+      </label>
+      <div class="btn-row" style="justify-content: flex-end; margin-top: 16px">
+        <button class="btn ghost" (click)="showEditor.set(false)">取消</button>
+        <button class="btn primary" (click)="saveUser()">保存</button>
+      </div>
+    </div>
+  </div>
+}

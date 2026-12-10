@@ -1,0 +1,85 @@
+<div class="auth-wrap">
+  <div class="card auth-card" style="width: min(560px, 100%)">
+    <div class="auth-head">
+      <div class="brand-mark" style="margin: 0 auto"><img src="/favicon.svg" alt="FoodView" /></div>
+      <h1>今天吃什么？</h1>
+      <p>通过邀请链接参与投票 · 需选择身份，不可匿名</p>
+    </div>
+
+    @if (loading()) {
+      <div class="empty">加载投票中…</div>
+    } @else if (error()) {
+      <div class="empty">{{ error() }}</div>
+    } @else if (vote(); as vote) {
+      <h2 style="margin: 0 0 4px; font-size: 18px">{{ vote.title }}</h2>
+      <p class="muted small" style="margin-top: 0">
+        投票日期 {{ vote.voteDate }}
+        · 截止 {{ formatDateTime(vote.deadline) }}
+        · 已有 {{ vote.resultCount }} 人提交
+      </p>
+      @if (vote.note) { <p class="vote-note">发起人备注：{{ vote.note }}</p> }
+
+      @if (vote.status === 'CLOSED') {
+        <div class="empty">本次投票已结束</div>
+      } @else {
+        <div class="field">
+          <label>你的身份（实名投票，必选）</label>
+          <select [value]="userId()" (change)="onIdentityChange($any($event.target).value)">
+            <option value="">请选择成员</option>
+            @for (member of vote.members; track member.id) {
+              <option [value]="member.id">{{ member.displayName || member.email }}（{{ member.email }}）</option>
+            }
+          </select>
+          @if (!userId()) { <span class="error-text">请先选择身份后再提交</span> }
+        </div>
+
+        <div class="field">
+          <label>选择菜品</label>
+          <div style="display: grid; gap: 8px">
+            @for (option of vote.options; track option.id) {
+              <div class="vote-option" [class.selected]="selected() === option.id" (click)="onDishChange(option.id)">
+                <span><b>{{ option.name }}</b></span>
+                @if (selected() === option.id) { <span class="badge orange">已选</span> }
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="field">
+          <label>选择菜谱（可选）</label>
+          <select [value]="recipeId()" (change)="recipeId.set($any($event.target).value)" [disabled]="!selected()">
+            <option value="">不选菜谱</option>
+            @for (recipe of availableRecipes(); track recipe.id) {
+              <option [value]="recipe.id">{{ recipe.title }}{{ recipe.description ? ' · ' + recipe.description : '' }}</option>
+            }
+          </select>
+          @if (selected() && availableRecipes().length === 0) {
+            <span class="field-hint">这道菜没有绑定菜谱，可跳过</span>
+          }
+        </div>
+
+        <div class="field">
+          <label>投票备注（可选）</label>
+          <textarea [value]="note()" (input)="note.set($any($event.target).value)" placeholder="例如：想吃点清淡的 / 今天比较饿"></textarea>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn primary" (click)="submit('SELECT')" [disabled]="busy() || !selected() || !userId()">
+            提交我的选择
+          </button>
+          <button class="btn" (click)="submit('WHEEL')" [disabled]="busy() || !userId()">
+            让转盘替我选
+          </button>
+        </div>
+
+        @if (submitted()) {
+          <div class="demo-note" style="background: var(--green-soft); color: var(--green)">
+            ✓ 你的实名选择已记录，发起人会收到附带链接的结果通知邮件。你仍可重新选择并更新结果。
+          </div>
+        }
+      }
+
+      <div class="auth-foot"><a routerLink="/spaces">进入我的空间 →</a></div>
+    }
+  </div>
+</div>
