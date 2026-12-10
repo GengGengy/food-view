@@ -70,6 +70,10 @@ export class VoteDetailPage implements OnDestroy {
     return !!vote.deadline && new Date(vote.deadline).getTime() <= Date.now();
   });
 
+  /** 每人强制只能选择 topN + 1 道 */
+  readonly requiredCount = computed(() => (this.vote()?.topN ?? 1) + 1);
+  readonly candidateEnough = computed(() => this.candidates().length >= this.requiredCount());
+
   readonly canParticipate = computed(() => {
     const vote = this.vote();
     if (!vote) return false;
@@ -77,13 +81,18 @@ export class VoteDetailPage implements OnDestroy {
     return vote.memberIds.includes(this.currentUserId);
   });
 
-  readonly canModify = computed(() => this.canParticipate() && !this.closed());
+  readonly canModify = computed(
+    () => this.canParticipate() && !this.closed() && this.candidateEnough(),
+  );
 
   readonly hint = computed(() => {
     const vote = this.vote();
     if (!vote) return '';
     if (this.closed()) return '投票已结束，链接仍可查看结果，但不能再修改选择。';
     if (!this.canParticipate()) return '你不是本次投票的参与成员，无法参与投票，只能查看结果。';
+    if (!this.candidateEnough()) {
+      return `候选菜只有 ${this.candidates().length} 道，无法选择 ${this.requiredCount()} 道，请联系发起人调整投票。`;
+    }
     return '';
   });
 
@@ -173,6 +182,10 @@ export class VoteDetailPage implements OnDestroy {
   }
 
   toggleDish(dishId: string, checked: boolean): void {
+    if (checked && this.selectedIds().length >= this.requiredCount() && !this.isSelected(dishId)) {
+      this.toast.error(`只能选择 ${this.requiredCount()} 道菜，请先取消一道再选`);
+      return;
+    }
     const next = checked
       ? [...new Set([...this.selectedIds(), dishId])]
       : this.selectedIds().filter((id) => id !== dishId);
@@ -201,7 +214,7 @@ export class VoteDetailPage implements OnDestroy {
   randomSelect(): void {
     const vote = this.vote();
     if (!vote || !this.canModify()) return;
-    const count = Math.min(vote.topN, this.candidates().length);
+    const count = this.requiredCount();
     const pool = [...this.candidates()];
     const picked: string[] = [];
     while (picked.length < count && pool.length) {
@@ -231,9 +244,9 @@ export class VoteDetailPage implements OnDestroy {
     const ids = this.selectedIds();
     const recipes = this.recipeByDish();
     const note = this.note();
-    // 多选数量不能少于入选菜数，否则不保存并提示失败
-    if (ids.length < vote.topN) {
-      const message = `保存失败：至少需要选择 ${vote.topN} 道菜（当前 ${ids.length} 道）`;
+    // 强制只能选择 topN + 1 道，否则不保存并提示失败
+    if (ids.length !== this.requiredCount()) {
+      const message = `保存失败：只能选择 ${this.requiredCount()} 道菜（当前 ${ids.length} 道）`;
       this.saveStatus.set('invalid');
       this.saveError.set(message);
       this.toast.error(message);

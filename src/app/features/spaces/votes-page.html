@@ -134,7 +134,8 @@
 
       <div class="field">
         <label>入选菜数<span class="req">*</span>（得票最高的前 N 道作为今日菜品）</label>
-        <input type="number" min="1" [value]="topN()" (input)="topN.set($any($event.target).valueAsNumber); clearError('topN')" [class.invalid]="fieldErrors()['topN']" />
+        <input type="number" min="1" [max]="maxTopN()" [value]="topN()" (input)="topN.set($any($event.target).valueAsNumber); clearError('topN')" [class.invalid]="fieldErrors()['topN']" />
+        <span class="field-hint">每人必须选择「入选菜数 + 1」道菜，因此入选菜数最多为 {{ maxTopN() }}。</span>
         @if (fieldErrors()['topN']) { <span class="error-text">{{ fieldErrors()['topN'] }}</span> }
       </div>
 

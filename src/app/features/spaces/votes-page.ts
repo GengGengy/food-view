@@ -64,6 +64,9 @@ export class VotesPage implements OnDestroy {
     this.expandedDishes() ? this.candidateDishes() : this.candidateDishes().slice(0, this.limit),
   );
 
+  /** 入选菜数最多为「候选菜数 - 1」，因为每人必须选 topN + 1 道 */
+  readonly maxTopN = computed(() => Math.max(1, this.candidateDishes().length - 1));
+
   constructor() {
     this.load(true);
     this.loadMeta();
@@ -148,7 +151,12 @@ export class VotesPage implements OnDestroy {
     const selected = this.selectedIds();
     // 不勾选候选菜 = 全选当前范围（分类过滤后）的全部菜品
     const effectiveDishIds = selected.length ? selected : this.candidateDishes().map((dish) => dish.id);
-    const topNError = vInt(this.topN(), '入选菜数', 1, Math.max(1, effectiveDishIds.length), true);
+    // 每人必须选 topN + 1 道，因此候选菜至少要 topN + 1 道
+    const topNError = vInt(this.topN(), '入选菜数', 1, Math.max(1, effectiveDishIds.length - 1), true);
+    const rangeError =
+      effectiveDishIds.length && effectiveDishIds.length < this.topN() + 1
+        ? `候选菜数量需至少 ${this.topN() + 1} 道（当前 ${effectiveDishIds.length} 道）`
+        : null;
     const deadlineValue = this.deadline();
     let deadlineErr: string | null = vRequired(deadlineValue, '结束时间');
     if (!deadlineErr) {
@@ -163,11 +171,7 @@ export class VotesPage implements OnDestroy {
       deadline: deadlineErr,
       memberIds: vNonEmpty(this.memberIds(), '参与成员'),
       dishIds: effectiveDishIds.length ? null : '当前范围下没有可选的菜品',
-      topN:
-        topNError ??
-        (effectiveDishIds.length > 0 && this.topN() > effectiveDishIds.length
-          ? `入选菜数不能超过候选菜数量（${effectiveDishIds.length}）`
-          : null),
+      topN: rangeError ?? topNError,
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) return;

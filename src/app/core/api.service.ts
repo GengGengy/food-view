@@ -129,10 +129,13 @@ import { MockBackend } from './mock-backend';
  *   POST /spaces/:id/votes {title,note,voteDate,deadline,categoryIds,dishIds,topN,memberIds} -> Vote
  *        deadline 必填且晚于当前时间；同一天允许多张；memberIds 必须是空间成员；
  *        dishIds 为空数组时表示【全选 categoryIds 范围内所有菜品】；categoryIds 为空表示全空间菜品。
+ *        topN 必须小于候选菜数（因为每位参与人强制只能选择 topN + 1 道）。
  *        发起后给每位参与成员发送邮件邀请 + 站内消息（用户关闭 allowEmail 时只发站内消息）。
  *   POST /votes/:id/results {choices:[{dishId,recipeId?}],source,note?} -> Vote
- *        【多选自动保存】整体替换当前用户在该投票下的全部选择；每次保存后重算 winners 并通知发起人。
- *        仍兼容转盘单菜：{dishId,source:'WHEEL',note?}。
+ *        【多选自动保存】整体替换当前用户在该投票下的全部选择；
+ *        source='SELECT' 时 choices 必须【恰好 topN + 1 道】，否则 400 且不写库；
+ *        每次保存后重算 winners 并通知发起人。
+ *        仍兼容转盘单菜：{dishId,source:'WHEEL',note?}（不受 topN + 1 限制）。
  *        投票截止/结束后返回 409，但详情链接不会失效（GET 仍可查看结果）。
  *   POST /votes/:id/close -> Vote
  *   邀请链接与站内消息统一指向：/spaces/:spaceId/votes/:voteId（路径参数，无 token、无随机字符）。

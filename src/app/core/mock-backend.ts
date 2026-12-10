@@ -901,7 +901,11 @@ export class MockBackend {
     if (memberIds.some((id) => !allowedIds.has(id))) {
       return this.fail('参与成员必须是空间内成员', 400);
     }
-    const topN = Math.min(Math.max(1, body.topN || 1), dishIds.length);
+    const topN = Math.max(1, body.topN || 1);
+    // 每人必须选择 topN + 1 道，候选菜数量至少要比入选菜数多 1
+    if (dishIds.length < topN + 1) {
+      return this.fail(`候选菜数量需至少 ${topN + 1} 道（当前 ${dishIds.length} 道）`, 400);
+    }
     const author = this.users().find((u) => u.id === userId);
     const vote: Vote = {
       id: this.uid('v'),
@@ -970,6 +974,10 @@ export class MockBackend {
           : [];
     const unique = [...new Map(choices.map((choice) => [choice.dishId, choice])).values()];
     if (!unique.length) return this.fail('请至少选择一道菜', 400);
+    // 手动/自动保存的多选投票必须恰好选择 topN + 1 道；转盘单菜结果不受此限制
+    if (body.source === 'SELECT' && unique.length !== vote.topN + 1) {
+      return this.fail(`只能选择 ${vote.topN + 1} 道菜（当前 ${unique.length} 道）`, 400);
+    }
 
     const resolved: Array<{ dish: Dish; recipeId: string; recipeName: string }> = [];
     for (const choice of unique) {
