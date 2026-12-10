@@ -5,16 +5,29 @@
 .section { border-top: 1px solid var(--line); padding-top: 14px; }
 .section-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .section-title h3 { margin: 0; font-size: 15px; }
+.my-section .chip { font-size: 13px; padding: 6px 11px; }
 
-.option-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-.option-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.choice-card {
+  display: flex; align-items: center; gap: 8px;
   padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--surface-2); cursor: pointer; font: inherit; color: var(--text); text-align: left;
-  transition: border-color .15s ease, background .15s ease;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
 }
-.option-card:hover { border-color: #f2c6ae; background: var(--brand-soft); }
-.option-card.selected { border-color: var(--brand); background: var(--brand-soft); }
+.choice-card:hover { border-color: #f2c6ae; background: var(--brand-soft); }
+.choice-card.selected { border-color: var(--brand); background: var(--brand-soft); }
+.choice-card b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-card:active { transform: scale(.98); }
+
+.recipe-row {
+  display: grid; grid-template-columns: minmax(100px, .6fr) minmax(0, 1.4fr);
+  gap: 10px; align-items: center; margin-bottom: 8px;
+}
+.recipe-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.save-line { font-size: 13px; color: var(--muted); }
+.save-line.ok { color: var(--green); font-weight: 700; }
+.save-line.error { color: var(--danger); font-weight: 700; }
 
 .result-group { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
 .result-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface-2); }
@@ -22,4 +35,8 @@
 .result-row {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 9px 12px; border-top: 1px solid var(--line); font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .recipe-row { grid-template-columns: 1fr; gap: 4px; }
 }

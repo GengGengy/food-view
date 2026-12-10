@@ -125,12 +125,15 @@ import { MockBackend } from './mock-backend';
  * 投票：
  *   GET  /spaces/:id/votes?page&pageSize&search -> Paged<Vote>
  *   GET  /spaces/:id/votes/active -> Vote | null（最新 OPEN 且未过期）
- *   GET  /votes/:id -> Vote（需登录且为空间成员；站内投票详情页用）
+ *   GET  /votes/:id -> Vote（需登录且为空间成员；站内投票详情页用；过期后仍返回 200，只是不允许再提交）
  *   POST /spaces/:id/votes {title,note,voteDate,deadline,categoryIds,dishIds,topN,memberIds} -> Vote
  *        deadline 必填且晚于当前时间；同一天允许多张；memberIds 必须是空间成员；
  *        dishIds 为空数组时表示【全选 categoryIds 范围内所有菜品】；categoryIds 为空表示全空间菜品。
  *        发起后给每位参与成员发送邮件邀请 + 站内消息（用户关闭 allowEmail 时只发站内消息）。
- *   POST /votes/:id/results {dishId,source,recipeId?,note?} -> Vote
+ *   POST /votes/:id/results {choices:[{dishId,recipeId?}],source,note?} -> Vote
+ *        【多选自动保存】整体替换当前用户在该投票下的全部选择；每次保存后重算 winners 并通知发起人。
+ *        仍兼容转盘单菜：{dishId,source:'WHEEL',note?}。
+ *        投票截止/结束后返回 409，但详情链接不会失效（GET 仍可查看结果）。
  *   POST /votes/:id/close -> Vote
  *   邀请链接与站内消息统一指向：/spaces/:spaceId/votes/:voteId（路径参数，无 token、无随机字符）。
  *        打开需要登录；后端校验当前 JWT 用户在该投票参与名单（memberIds）内，否则 403。

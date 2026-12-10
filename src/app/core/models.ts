@@ -266,10 +266,21 @@ export interface CreateVoteRequest {
   memberIds: string[];
 }
 
-export interface VoteSubmitRequest {
+/** 一次多选投票中的单个选择；菜谱可选 */
+export interface VoteChoiceInput {
   dishId: string;
-  source: VoteSource;
   recipeId?: string;
+}
+
+export interface VoteSubmitRequest {
+  /** 多选提交：前端自动保存时整体替换当前用户在该投票下的全部选择 */
+  choices?: VoteChoiceInput[];
+  /** 兼容：仅传菜品 id 列表（不指定菜谱） */
+  dishIds?: string[];
+  /** 兼容转盘：单菜结果 */
+  dishId?: string;
+  recipeId?: string;
+  source: VoteSource;
   note?: string;
 }
 

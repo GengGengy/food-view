@@ -31,6 +31,7 @@ import {
   VoteResult,
   VoteSource,
   VoteSubmitRequest,
+  VoteChoiceInput,
   WheelConfig,
 } from './models';
 
@@ -951,30 +952,61 @@ export class MockBackend {
     const vote = votes.find((v) => v.id === voteId);
     if (!vote) return this.fail('投票不存在', 404);
     if (!this.canRead(vote.spaceId, userId)) return this.fail('无访问权限', 403);
-    if (vote.status !== 'OPEN') return this.fail('投票已结束', 409);
-    if (vote.deadline && new Date(vote.deadline).getTime() <= Date.now()) return this.fail('投票已截止', 409);
+    if (vote.status !== 'OPEN') return this.fail('投票已结束，不能再修改选择', 409);
+    if (vote.deadline && new Date(vote.deadline).getTime() <= Date.now()) {
+      return this.fail('投票已截止，不能再修改选择', 409);
+    }
     if ((vote.memberIds?.length ?? 0) > 0 && !vote.memberIds.includes(userId)) {
       return this.fail('你不在此次投票的参与名单中', 403);
     }
-    const dish = this.dishes().find((d) => d.id === body.dishId);
-    if (!dish || !vote.dishIds.includes(body.dishId)) return this.fail('菜品不在本次投票范围内', 400);
-    const recipe = body.recipeId ? this.recipes().find((r) => r.id === body.recipeId && r.dishId === dish.id) : undefined;
-    if (body.recipeId && !recipe) return this.fail('所选菜谱不属于该菜品', 400);
+
+    // 兼容三种入参：多选 choices > dishIds > 转盘单菜 dishId
+    const choices: VoteChoiceInput[] = body.choices?.length
+      ? body.choices
+      : body.dishIds?.length
+        ? body.dishIds.map((dishId) => ({ dishId, recipeId: body.recipeId }))
+        : body.dishId
+          ? [{ dishId: body.dishId, recipeId: body.recipeId }]
+          : [];
+    const unique = [...new Map(choices.map((choice) => [choice.dishId, choice])).values()];
+    if (!unique.length) return this.fail('请至少选择一道菜', 400);
+
+    const resolved: Array<{ dish: Dish; recipeId: string; recipeName: string }> = [];
+    for (const choice of unique) {
+      const dish = this.dishes().find((d) => d.id === choice.dishId && d.spaceId === vote.spaceId);
+      if (!dish || !vote.dishIds.includes(choice.dishId)) return this.fail('菜品不在本次投票范围内', 400);
+      const recipe = choice.recipeId
+        ? this.recipes().find((r) => r.id === choice.recipeId && r.dishId === dish.id)
+        : undefined;
+      if (choice.recipeId && !recipe) return this.fail('所选菜谱不属于该菜品', 400);
+      resolved.push({ dish, recipeId: recipe?.id ?? '', recipeName: recipe?.title ?? '' });
+    }
+
     const user = this.users().find((u) => u.id === userId);
-    this.recordResult(
-      vote,
-      userId,
-      user?.email ?? userId,
-      user?.displayName ?? '',
-      dish,
-      body.source,
-      body.recipeId ?? '',
-      recipe?.title ?? '',
-      body.note ?? '',
-    );
-    this.syncVoteWinners(vote);
-    this.write(K.votes, votes);
-    this.notifyResult(vote, user?.displayName ?? user?.email ?? '成员');
+    const previous = vote.results
+      .filter((r) => r.userId === userId)
+      .map((r) => `${r.dishId}|${r.recipeId ?? ''}|${r.note ?? ''}|${r.source}`)
+      .sort()
+      .join(';');
+    const next = resolved
+      .map((r) => `${r.dish.id}|${r.recipeId}|${body.note ?? ''}|${body.source}`)
+      .sort()
+      .join(';');
+
+    if (previous !== next) {
+      this.recordResults(
+        vote,
+        userId,
+        user?.email ?? userId,
+        user?.displayName ?? '',
+        resolved,
+        body.source,
+        body.note ?? '',
+      );
+      this.syncVoteWinners(vote);
+      this.write(K.votes, votes);
+      this.notifyResult(vote, user?.displayName ?? user?.email ?? '成员');
+    }
     return this.ok(this.clone(vote));
   }
 
@@ -1207,32 +1239,32 @@ export class MockBackend {
     return message;
   }
 
-  private recordResult(
+  private recordResults(
     vote: Vote,
     userId: string,
     email: string,
     displayName: string,
-    dish: Dish,
+    rows: Array<{ dish: Dish; recipeId: string; recipeName: string }>,
     source: VoteSource,
-    recipeId: string,
-    recipeName: string,
     note: string,
-  ) {
-    const result: VoteResult = {
+  ): void {
+    const timestamp = this.now();
+    const results: VoteResult[] = rows.map((row) => ({
       id: this.uid('vr'),
       voteId: vote.id,
       userId,
       email,
       displayName,
-      dishId: dish.id,
-      dishName: dish.name,
+      dishId: row.dish.id,
+      dishName: row.dish.name,
       source,
-      recipeId,
-      recipeName,
+      recipeId: row.recipeId,
+      recipeName: row.recipeName,
       note,
-      createdAt: this.now(),
-    };
-    vote.results = [...vote.results.filter((r) => r.userId !== userId), result];
+      createdAt: timestamp,
+    }));
+    // 一个用户可多选；每次自动保存整体替换该用户的全部选择
+    vote.results = [...vote.results.filter((r) => r.userId !== userId), ...results];
   }
 
   private pruneDeletedDishes(ids: string[]): void {

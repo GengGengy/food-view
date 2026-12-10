@@ -1,12 +1,14 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Dish, Vote, VoteResult, VoteSource } from '../../core/models';
+import { Dish, Vote, VoteResult } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { SelectComponent, SelectOption } from '../../shared/select.component';
 import { SpaceContext } from '../space-context.service';
+
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'invalid' | 'error';
 
 @Component({
   selector: 'app-vote-detail-page',
@@ -14,7 +16,7 @@ import { SpaceContext } from '../space-context.service';
   templateUrl: './vote-detail-page.html',
   styleUrl: './vote-detail-page.scss',
 })
-export class VoteDetailPage {
+export class VoteDetailPage implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -24,17 +26,24 @@ export class VoteDetailPage {
   readonly vote = signal<Vote | null>(null);
   readonly dishes = signal<Dish[]>([]);
   readonly loading = signal(true);
-  readonly busy = signal(false);
   readonly error = signal('');
-  readonly selected = signal('');
-  readonly recipeId = signal('');
+
+  /** 多选：勾选后自动保存 */
+  readonly selectedIds = signal<string[]>([]);
+  readonly recipeByDish = signal<Record<string, string>>({});
   readonly note = signal('');
+  readonly saveStatus = signal<SaveStatus>('idle');
+  readonly saveError = signal('');
 
   private readonly voteId = this.route.snapshot.paramMap.get('voteId') ?? '';
   readonly currentUserId = this.auth.user()?.id ?? '';
+  private hydrating = false;
+  private lastSavedSignature = '';
+  private saveSeq = 0;
+  private saveTimer?: ReturnType<typeof setTimeout>;
 
-  readonly myChoice = computed<VoteResult | null>(
-    () => this.vote()?.results.find((result) => result.userId === this.currentUserId) ?? null,
+  readonly myResults = computed<VoteResult[]>(() =>
+    this.vote()?.results.filter((result) => result.userId === this.currentUserId) ?? [],
   );
 
   readonly candidates = computed(() => {
@@ -53,15 +62,7 @@ export class VoteDetailPage {
     });
   });
 
-  readonly availableRecipes = computed(
-    () => this.candidates().find((item) => item.id === this.selected())?.recipes ?? [],
-  );
-
-  readonly recipeOptions = computed<SelectOption[]>(() =>
-    this.availableRecipes().map((recipe) => ({ value: recipe.id, label: recipe.title })),
-  );
-
-  /** 结束时间已过或已关闭 */
+  /** 结束时间已过或已关闭；链接仍可打开查看，只是不能再改 */
   readonly closed = computed(() => {
     const vote = this.vote();
     if (!vote) return false;
@@ -69,18 +70,19 @@ export class VoteDetailPage {
     return !!vote.deadline && new Date(vote.deadline).getTime() <= Date.now();
   });
 
-  /** 只有参与名单内的空间成员才能投票 */
   readonly canParticipate = computed(() => {
     const vote = this.vote();
-    if (!vote || this.closed()) return false;
+    if (!vote) return false;
     if (!vote.memberIds?.length) return true;
     return vote.memberIds.includes(this.currentUserId);
   });
 
-  readonly participantHint = computed(() => {
+  readonly canModify = computed(() => this.canParticipate() && !this.closed());
+
+  readonly hint = computed(() => {
     const vote = this.vote();
     if (!vote) return '';
-    if (this.closed()) return '本次投票已结束，结果仅供参考。';
+    if (this.closed()) return '投票已结束，链接仍可查看结果，但不能再修改选择。';
     if (!this.canParticipate()) return '你不是本次投票的参与成员，无法参与投票，只能查看结果。';
     return '';
   });
@@ -123,12 +125,7 @@ export class VoteDetailPage {
     this.api.getVote(this.voteId).subscribe({
       next: (vote) => {
         this.vote.set(vote);
-        const mine = vote.results.find((result) => result.userId === this.currentUserId);
-        if (mine) {
-          this.selected.set(mine.dishId);
-          this.recipeId.set(mine.recipeId ?? '');
-          this.note.set(mine.note ?? '');
-        }
+        this.hydrate(vote);
         this.loading.set(false);
       },
       error: (err) => {
@@ -142,47 +139,146 @@ export class VoteDetailPage {
     });
   }
 
-  choose(dishId: string): void {
-    this.selected.set(dishId);
-    this.recipeId.set('');
+  private hydrate(vote: Vote): void {
+    this.hydrating = true;
+    const mine = vote.results.filter((result) => result.userId === this.currentUserId);
+    const ids = [...new Set(mine.map((result) => result.dishId))];
+    const recipes: Record<string, string> = {};
+    mine.forEach((result) => {
+      if (result.recipeId) recipes[result.dishId] = result.recipeId;
+    });
+    const note = mine[0]?.note ?? '';
+    this.selectedIds.set(ids);
+    this.recipeByDish.set(recipes);
+    this.note.set(note);
+    this.lastSavedSignature = this.signature(ids, recipes, note);
+    this.saveStatus.set(mine.length ? 'saved' : 'idle');
+    this.hydrating = false;
   }
 
-  submit(source: VoteSource): void {
+  recipeOptions(dishId: string): SelectOption[] {
+    return (
+      this.candidates()
+        .find((candidate) => candidate.id === dishId)
+        ?.recipes.map((recipe) => ({ value: recipe.id, label: recipe.title })) ?? []
+    );
+  }
+
+  dishLabel(dishId: string): string {
+    return this.candidates().find((candidate) => candidate.id === dishId)?.name ?? '已删除的菜品';
+  }
+
+  isSelected(dishId: string): boolean {
+    return this.selectedIds().includes(dishId);
+  }
+
+  toggleDish(dishId: string, checked: boolean): void {
+    const next = checked
+      ? [...new Set([...this.selectedIds(), dishId])]
+      : this.selectedIds().filter((id) => id !== dishId);
+    this.selectedIds.set(next);
+    if (!checked) {
+      this.recipeByDish.update((map) => {
+        const copy = { ...map };
+        delete copy[dishId];
+        return copy;
+      });
+    }
+    this.scheduleAutoSave();
+  }
+
+  setRecipe(dishId: string, recipeId: string): void {
+    this.recipeByDish.update((map) => ({ ...map, [dishId]: recipeId }));
+    this.scheduleAutoSave();
+  }
+
+  onNote(value: string): void {
+    this.note.set(value);
+    this.scheduleAutoSave();
+  }
+
+  /** 随机选择「入选菜数」数量的菜品，并立即自动保存 */
+  randomSelect(): void {
     const vote = this.vote();
-    if (!vote || this.busy()) return;
-    if (!this.canParticipate()) {
-      this.toast.error(this.participantHint() || '无法参与本次投票');
+    if (!vote || !this.canModify()) return;
+    const count = Math.min(vote.topN, this.candidates().length);
+    const pool = [...this.candidates()];
+    const picked: string[] = [];
+    while (picked.length < count && pool.length) {
+      const index = Math.floor(Math.random() * pool.length);
+      picked.push(pool.splice(index, 1)[0].id);
+    }
+    this.selectedIds.set(picked);
+    this.recipeByDish.set({});
+    this.autoSave(true);
+  }
+
+  private scheduleAutoSave(): void {
+    if (this.hydrating) return;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.autoSave(false), 250);
+  }
+
+  private autoSave(force: boolean): void {
+    const vote = this.vote();
+    if (!vote || this.hydrating) return;
+    if (!this.canModify()) {
+      this.saveStatus.set('error');
+      this.saveError.set(this.hint() || '当前不能修改选择');
       return;
     }
-    let dishId = this.selected();
-    if (source === 'WHEEL') {
-      dishId = vote.dishIds[Math.floor(Math.random() * vote.dishIds.length)] ?? '';
-      this.selected.set(dishId);
-      this.recipeId.set('');
-    }
-    if (!dishId) {
-      this.toast.error('请先选择一道菜');
+
+    const ids = this.selectedIds();
+    const recipes = this.recipeByDish();
+    const note = this.note();
+    // 多选数量不能少于入选菜数，否则不保存并提示失败
+    if (ids.length < vote.topN) {
+      const message = `保存失败：至少需要选择 ${vote.topN} 道菜（当前 ${ids.length} 道）`;
+      this.saveStatus.set('invalid');
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
-    this.busy.set(true);
+
+    const sig = this.signature(ids, recipes, note);
+    if (!force && sig === this.lastSavedSignature) {
+      this.saveStatus.set('saved');
+      return;
+    }
+
+    const seq = ++this.saveSeq;
+    this.saveStatus.set('saving');
+    this.saveError.set('');
     this.api
       .submitVoteResult(vote.id, {
-        dishId,
-        source,
-        recipeId: this.recipeId() || undefined,
-        note: this.note().trim(),
+        choices: ids.map((dishId) => ({ dishId, recipeId: recipes[dishId] || undefined })),
+        source: 'SELECT',
+        note: note.trim(),
       })
       .subscribe({
         next: (updated) => {
-          this.busy.set(false);
+          if (seq !== this.saveSeq) return;
           this.vote.set(updated);
-          this.toast.success('投票已提交，发起人会收到通知');
+          this.lastSavedSignature = sig;
+          this.saveStatus.set('saved');
+          this.toast.success('选择已自动保存');
         },
         error: (err) => {
-          this.busy.set(false);
-          this.toast.error(apiError(err));
+          if (seq !== this.saveSeq) return;
+          const message = apiError(err);
+          this.saveStatus.set('error');
+          this.saveError.set(message);
+          this.toast.error(message);
         },
       });
+  }
+
+  private signature(ids: string[], recipes: Record<string, string>, note: string): string {
+    return JSON.stringify({
+      ids: [...ids].sort(),
+      recipes: Object.entries(recipes).filter(([, v]) => !!v).sort(),
+      note: note.trim(),
+    });
   }
 
   formatDateTime(value: string): string {
@@ -193,7 +289,11 @@ export class VoteDetailPage {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
-  sourceLabel(source: VoteSource): string {
-    return source === 'WHEEL' ? '转盘' : '选菜';
+  sourceLabel(result: VoteResult): string {
+    return result.source === 'WHEEL' ? '转盘' : '选菜';
+  }
+
+  ngOnDestroy(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
   }
 }
