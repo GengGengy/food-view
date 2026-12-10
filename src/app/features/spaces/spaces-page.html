@@ -1,10 +1,9 @@
 <div class="app-shell">
-  <app-topbar label="今天吃什么" />
+  <app-topbar />
 
-  <div class="page-head">
-    <div>
-      <h1>我的空间</h1>
-      <p>每个空间独立管理分类、菜品、菜谱和每日投票</p>
+  <div class="space-toolbar">
+    <div class="search-bar" style="flex: 1">
+      <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索空间名称或描述" aria-label="搜索空间" />
     </div>
     <button class="btn primary" (click)="showCreate.set(true)">＋ 新建空间</button>
   </div>
@@ -12,7 +11,7 @@
   @if (loading()) {
     <div class="empty">加载中…</div>
   } @else if (spaces().length === 0) {
-    <div class="empty">还没有空间，点击右上角「新建空间」开始吧</div>
+    <div class="empty">{{ keyword() ? '没有匹配的空间' : '还没有空间，点击「新建空间」开始吧' }}</div>
   } @else {
     <div class="grid cols-3">
       @for (space of spaces(); track space.id) {
@@ -24,15 +23,30 @@
           </div>
           <h3>{{ space.name }}</h3>
           <div class="space-desc">{{ space.description || '暂无描述' }}</div>
-          <div class="btn-row" style="justify-content: space-between; align-items: center">
+          <div class="space-owner">
+            <app-avatar [name]="space.ownerName || space.ownerEmail" [size]="22" />
+            <span class="muted small">{{ space.ownerName || space.ownerEmail }}</span>
+          </div>
+          <div class="btn-row space-card-actions">
             <span class="enter-cta">进入空间 <span aria-hidden="true">→</span></span>
-            @if (space.myRole === 'OWNER' || auth.user()?.isAdmin) {
-              <button class="btn small danger" (click)="remove(space, $event)" title="仅创建人或系统管理员可删除空间">删除</button>
+            @if (canEdit(space)) {
+              <span class="btn-row" style="margin-left: auto">
+                <button class="btn small ghost" (click)="openEdit(space, $event)" title="编辑空间名称和描述">编辑</button>
+                <button class="btn small danger" (click)="remove(space, $event)" title="移入废弃空间">删除</button>
+              </span>
             }
           </div>
         </div>
       }
     </div>
+
+    @if (hasMore()) {
+      <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+      </div>
+    } @else if (spaces().length > 6) {
+      <div class="end-note">已加载全部 {{ total() }} 个空间</div>
+    }
   }
 
   @if (showCreate()) {
@@ -41,7 +55,7 @@
         <h2>新建空间</h2>
         <form [formGroup]="form" (ngSubmit)="create()">
           <div class="field">
-            <label for="spaceName">空间名称</label>
+            <label for="spaceName">空间名称<span class="req">*</span></label>
             <input id="spaceName" formControlName="name" placeholder="例如：今天吃什么（最多 40 字）" [class.invalid]="fieldErrors()['name']" (input)="clearError('name')" />
             @if (fieldErrors()['name']) { <span class="error-text">{{ fieldErrors()['name'] }}</span> }
           </div>
@@ -56,11 +70,16 @@
           </label>
           @if (copyEnabled()) {
             <div class="field">
-              <label for="copyFrom">源空间</label>
-              <select id="copyFrom" [value]="copyFrom()" (change)="copyFrom.set($any($event.target).value); clearError('copyFrom')" [class.invalid]="fieldErrors()['copyFrom']">
-                <option value="">请选择空间</option>
-                @for (space of spaces(); track space.id) { <option [value]="space.id">{{ space.name }}</option> }
-              </select>
+              <label for="copyFrom">源空间<span class="req">*</span></label>
+              <app-select
+                id="copyFrom"
+                [options]="spaceOptions()"
+                [value]="copyFrom()"
+                placeholder="请选择空间"
+                [invalid]="!!fieldErrors()['copyFrom']"
+                ariaLabel="源空间"
+                (valueChange)="copyFrom.set($event); clearError('copyFrom')"
+              />
               @if (fieldErrors()['copyFrom']) { <span class="error-text">{{ fieldErrors()['copyFrom'] }}</span> }
               <span class="field-hint">将复制分类、食材库、菜谱、菜品和成员；投票与历史记录不复制。</span>
             </div>
@@ -71,6 +90,28 @@
             <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? '创建中…' : '创建' }}</button>
           </div>
         </form>
+      </div>
+    </div>
+  }
+
+  @if (showEdit() && editDraft(); as draft) {
+    <div class="modal-backdrop" (click)="showEdit.set(false)">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <h2>编辑空间</h2>
+        <div class="field">
+          <label for="editName">空间名称<span class="req">*</span></label>
+          <input id="editName" [value]="draft.name" (input)="editDraft.set({ ...draft, name: $any($event.target).value }); clearError('name')" [class.invalid]="fieldErrors()['name']" />
+          @if (fieldErrors()['name']) { <span class="error-text">{{ fieldErrors()['name'] }}</span> }
+        </div>
+        <div class="field">
+          <label for="editDesc">描述（可选）</label>
+          <textarea id="editDesc" [value]="draft.description" (input)="editDraft.set({ ...draft, description: $any($event.target).value }); clearError('description')" [class.invalid]="fieldErrors()['description']"></textarea>
+          @if (fieldErrors()['description']) { <span class="error-text">{{ fieldErrors()['description'] }}</span> }
+        </div>
+        <div class="btn-row" style="justify-content: flex-end">
+          <button type="button" class="btn ghost" (click)="showEdit.set(false)">取消</button>
+          <button type="button" class="btn primary" (click)="saveEdit()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
+        </div>
       </div>
     </div>
   }

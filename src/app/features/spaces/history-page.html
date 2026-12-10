@@ -2,32 +2,46 @@
   <div class="card-title">
     <div>
       <h2>历史记录</h2>
-      <span class="muted small">投票入选菜品 {{ count('VOTE') }} 条 · 转盘随机菜品 {{ count('WHEEL') }} 条</span>
+      <span class="muted small">共 {{ total() }} 条 · 每日投票入选菜品与转盘随机结果</span>
     </div>
     <div class="btn-row">
-      <button class="btn small" [class.primary]="filter() === 'ALL'" (click)="filter.set('ALL')">全部</button>
-      <button class="btn small" [class.primary]="filter() === 'VOTE'" (click)="filter.set('VOTE')">投票入选</button>
-      <button class="btn small" [class.primary]="filter() === 'WHEEL'" (click)="filter.set('WHEEL')">转盘结果</button>
+      <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索菜名" aria-label="搜索历史" />
+      <button class="btn small" [class.primary]="filter() === 'ALL'" (click)="setFilter('ALL')">全部</button>
+      <button class="btn small" [class.primary]="filter() === 'VOTE'" (click)="setFilter('VOTE')">投票入选</button>
+      <button class="btn small" [class.primary]="filter() === 'WHEEL'" (click)="setFilter('WHEEL')">转盘结果</button>
     </div>
   </div>
 
   @if (loading()) {
     <div class="empty">加载中…</div>
   } @else if (grouped().length === 0) {
-    <div class="empty">暂无记录</div>
+    <div class="empty">{{ keyword() ? '没有匹配的记录' : '暂无记录' }}</div>
   } @else {
     @for (day of grouped(); track day[0]) {
       <div style="margin-top: 16px">
         <h3 style="font-size: 15px; margin: 0 0 8px">{{ day[0] }}</h3>
         @for (entry of day[1]; track entry.id) {
-          <div class="result-row">
-            <span class="badge" [class.green]="entry.source === 'VOTE'" [class.orange]="entry.source === 'WHEEL'">
-              {{ entry.source === 'VOTE' ? '投票入选' : '转盘随机' }}
-            </span>
-            <b>{{ entry.dishName }}</b>
-            <span class="muted small" style="margin-left: auto">{{ entry.createdAt.slice(11, 16) }}</span>
-          </div>
+          @if (entry.source === 'VOTE' && entry.voteId) {
+            <a class="result-row history-link" [routerLink]="['/spaces', ctx.spaceId(), 'votes', entry.voteId]" title="查看本次投票的投票人">
+              <span class="badge green">投票入选</span>
+              <b>{{ entry.dishName }}</b>
+              <span class="muted small history-hint">查看投票人 →</span>
+              <span class="muted small" style="margin-left: auto">{{ entry.createdAt.slice(11, 16) }}</span>
+            </a>
+          } @else {
+            <div class="result-row">
+              <span class="badge orange">转盘随机</span>
+              <b>{{ entry.dishName }}</b>
+              <span class="muted small" style="margin-left: auto">{{ entry.createdAt.slice(11, 16) }}</span>
+            </div>
+          }
         }
+      </div>
+    }
+
+    @if (hasMore()) {
+      <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
       </div>
     }
   }

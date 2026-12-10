@@ -1,46 +1,88 @@
-<div class="card">
-  <div class="card-title">
-    <div>
-      <h2>基础食品与调料</h2>
-      <span class="muted small">共 {{ items().length }} 项 · 食品 {{ count('FOOD') }} · 调料 {{ count('SEASONING') }}</span>
+<div class="ing-layout">
+  <div class="card">
+    <div class="card-title">
+      <div>
+        <h2>基础食品与调料</h2>
+        <span class="muted small">共 {{ total() }} 项 · 由创建者或有配置权限的成员维护</span>
+      </div>
+      <div class="btn-row">
+        <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索名称" aria-label="搜索食材" />
+        @if (ctx.canManage()) { <button class="btn primary" (click)="openEditor()">＋ 新增食材</button> }
+      </div>
     </div>
-    <div class="btn-row">
-      <input [value]="keyword()" (input)="keyword.set($any($event.target).value)" placeholder="搜索名称" style="padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px" />
-      @if (ctx.canManage()) { <button class="btn primary" (click)="openEditor()">＋ 新增</button> }
+
+    <div class="btn-row" style="margin-bottom: 14px">
+      <button class="btn small" [class.primary]="filter() === 'ALL'" (click)="setFilter('ALL')">全部</button>
+      <button class="btn small" [class.primary]="filter() === 'FOOD'" (click)="setFilter('FOOD')">基础食品</button>
+      <button class="btn small" [class.primary]="filter() === 'SEASONING'" (click)="setFilter('SEASONING')">调料</button>
     </div>
-  </div>
 
-  <div class="btn-row" style="margin-bottom: 14px">
-    <button class="btn small" [class.primary]="filter() === 'ALL'" (click)="filter.set('ALL')">全部</button>
-    <button class="btn small" [class.primary]="filter() === 'FOOD'" (click)="filter.set('FOOD')">基础食品</button>
-    <button class="btn small" [class.primary]="filter() === 'SEASONING'" (click)="filter.set('SEASONING')">调料</button>
-  </div>
-
-  @if (visibleItems().length === 0) {
-    <div class="empty">没有匹配的食材</div>
-  } @else {
-    <div class="grid cols-3">
-      @for (item of visibleItems(); track item.id) {
-        <div style="border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--surface-2)">
-          <div class="card-title">
-            <b>{{ item.name }}</b>
-            @if (ctx.canManage()) {
-              <span class="btn-row">
-                <button class="btn small ghost" (click)="openEditor(item)">编辑</button>
-                <button class="btn small danger" (click)="remove(item)">删除</button>
+    @if (loading()) {
+      <div class="empty">加载中…</div>
+    } @else if (items().length === 0) {
+      <div class="empty">{{ keyword() ? '没有匹配的食材' : '还没有食材，点击「新增食材」添加' }}</div>
+    } @else {
+      <div class="grid cols-3">
+        @for (item of items(); track item.id) {
+          <div class="ingredient-card">
+            <div class="card-title" style="margin-bottom: 6px">
+              <b>{{ item.name }}</b>
+              @if (ctx.canManage()) {
+                <span class="btn-row">
+                  <button class="btn small ghost" (click)="openEditor(item)">编辑</button>
+                  <button class="btn small danger" (click)="remove(item)">删除</button>
+                </span>
+              }
+            </div>
+            <div class="btn-row">
+              <span class="badge" [class.green]="item.kind === 'FOOD'" [class.orange]="item.kind === 'SEASONING'">
+                {{ item.kind === 'FOOD' ? '基础食品' : '调料' }}
               </span>
-            }
+              <span class="muted small">默认单位：{{ item.defaultUnit || '—' }}</span>
+            </div>
           </div>
-          <div class="btn-row">
-            <span class="badge" [class.green]="item.kind === 'FOOD'" [class.orange]="item.kind === 'SEASONING'">
-              {{ item.kind === 'FOOD' ? '基础食品' : '调料' }}
-            </span>
-            <span class="muted small">默认单位：{{ item.defaultUnit }}</span>
-          </div>
+        }
+      </div>
+
+      @if (hasMore()) {
+        <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
         </div>
       }
+    }
+  </div>
+
+  <div class="card unit-panel">
+    <div class="card-title"><h3>单位表</h3></div>
+    <p class="muted small" style="margin-top: 0">单位全局共享，供食材与菜谱选择；被食材引用的单位不可删除。</p>
+
+    <div class="unit-add">
+      <input [value]="unitNameDraft()" (input)="unitNameDraft.set($any($event.target).value); unitError.set('')" placeholder="新单位名称（最多 12 字）" [class.invalid]="unitError()" />
+      <app-select
+        [options]="unitKindOptions"
+        [value]="unitKindDraft()"
+        placeholder="单位类型"
+        ariaLabel="单位类型"
+        (valueChange)="unitKindDraft.set($any($event))"
+      />
+      <button class="btn small primary" (click)="addUnit()">添加</button>
     </div>
-  }
+    @if (unitError()) { <span class="error-text">{{ unitError() }}</span> }
+
+    <div class="unit-list">
+      @for (unit of units(); track unit.id) {
+        <div class="unit-item">
+          <span>
+            <b>{{ unit.name }}</b>
+            <span class="badge gray">{{ unit.kind === 'ALL' ? '通用' : (unit.kind === 'FOOD' ? '食品' : '调料') }}</span>
+          </span>
+          <button class="btn small ghost danger" (click)="removeUnit(unit)" title="删除单位">×</button>
+        </div>
+      } @empty {
+        <div class="muted small">暂无单位</div>
+      }
+    </div>
+  </div>
 </div>
 
 @if (showEditor()) {
@@ -48,21 +90,33 @@
     <div class="modal" (click)="$event.stopPropagation()">
       <h2>{{ draft().id ? '编辑食材' : '新增食材' }}</h2>
       <div class="field">
-        <label>名称</label>
+        <label>名称<span class="req">*</span></label>
         <input [value]="draft().name" (input)="draft.set({ ...draft(), name: $any($event.target).value }); clearError('name')" placeholder="例如：番茄 / 生抽（最多 30 字）" [class.invalid]="fieldErrors()['name']" />
         @if (fieldErrors()['name']) { <span class="error-text">{{ fieldErrors()['name'] }}</span> }
       </div>
-      <div class="field">
-        <label>类型</label>
-        <select [value]="draft().kind" (change)="draft.set({ ...draft(), kind: $any($event.target).value })">
-          <option value="FOOD">基础食品</option>
-          <option value="SEASONING">调料</option>
-        </select>
-      </div>
-      <div class="field">
-        <label>默认单位</label>
-        <input [value]="draft().defaultUnit" (input)="draft.set({ ...draft(), defaultUnit: $any($event.target).value }); clearError('defaultUnit')" placeholder="个 / 克 / 勺 / 茶匙" [class.invalid]="fieldErrors()['defaultUnit']" />
-        @if (fieldErrors()['defaultUnit']) { <span class="error-text">{{ fieldErrors()['defaultUnit'] }}</span> }
+      <div class="form-grid">
+        <div class="field">
+          <label>类型<span class="req">*</span></label>
+          <app-select
+            [options]="kindOptions"
+            [value]="draft().kind"
+            placeholder="请选择类型"
+            ariaLabel="食材类型"
+            (valueChange)="draft.set({ ...draft(), kind: $any($event) })"
+          />
+        </div>
+        <div class="field">
+          <label>默认单位<span class="req">*</span></label>
+          <app-select
+            [options]="unitSelectOptions()"
+            [value]="draft().unitId"
+            placeholder="请选择单位"
+            [invalid]="!!fieldErrors()['unitId']"
+            ariaLabel="默认单位"
+            (valueChange)="draft.set({ ...draft(), unitId: $any($event) }); clearError('unitId')"
+          />
+          @if (fieldErrors()['unitId']) { <span class="error-text">{{ fieldErrors()['unitId'] }}</span> }
+        </div>
       </div>
       <div class="btn-row" style="justify-content: flex-end">
         <button class="btn ghost" (click)="showEditor.set(false)">取消</button>

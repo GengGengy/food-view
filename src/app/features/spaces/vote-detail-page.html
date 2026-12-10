@@ -1,0 +1,119 @@
+<div class="card vote-detail">
+  <div class="detail-head">
+    <div class="list-text">
+      <div class="btn-row" style="margin-bottom: 6px">
+        <a class="btn small ghost" [routerLink]="['/spaces', ctx.spaceId(), 'votes']">← 返回投票列表</a>
+        <span class="badge" [class.green]="!closed()" [class.gray]="closed()">{{ closed() ? '已结束' : '进行中' }}</span>
+      </div>
+      @if (loading()) {
+        <h2>加载中…</h2>
+      } @else if (error()) {
+        <h2>{{ error() }}</h2>
+      } @else if (vote(); as vote) {
+        <h2>{{ vote.title }}</h2>
+        <div class="muted small">
+          投票日期 {{ vote.voteDate }} · 截止 {{ formatDateTime(vote.deadline) }} · 已有 {{ vote.results.length }} 人提交
+          · 发起人 {{ vote.createdByName || '空间成员' }}
+        </div>
+      }
+    </div>
+  </div>
+
+  @if (!loading() && !error() && vote(); as vote) {
+    @if (vote.note) { <p class="vote-note">发起人备注：{{ vote.note }}</p> }
+
+    @if (participantHint()) {
+      <div class="notice" [class.readonly]="!canParticipate() && !closed()">{{ participantHint() }}</div>
+    }
+
+    @if (canParticipate()) {
+      <div class="field">
+        <label>选择菜品<span class="req">*</span></label>
+        <div class="option-grid">
+          @for (option of candidates(); track option.id) {
+            <button type="button" class="option-card" [class.selected]="selected() === option.id" (click)="choose(option.id)">
+              <b>{{ option.name }}</b>
+              @if (selected() === option.id) { <span class="badge orange">已选</span> }
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="field">
+        <label>选择菜谱（可选）</label>
+        <app-select
+          [options]="recipeOptions()"
+          [value]="recipeId()"
+          [emptyLabel]="'不选菜谱'"
+          [disabled]="!selected()"
+          placeholder="不选菜谱"
+          searchPlaceholder="搜索菜谱…"
+          ariaLabel="选择菜谱"
+          (valueChange)="recipeId.set($event)"
+        />
+        @if (selected() && availableRecipes().length === 0) {
+          <span class="field-hint">这道菜没有配置菜谱，可跳过</span>
+        }
+      </div>
+
+      <div class="field">
+        <label>投票备注（可选）</label>
+        <textarea [value]="note()" (input)="note.set($any($event.target).value)" placeholder="例如：想吃清淡一点 / 今天比较饿（最多 200 字）"></textarea>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" (click)="submit('SELECT')" [disabled]="busy() || !selected()">
+          {{ myChoice() ? '更新我的选择' : '提交我的选择' }}
+        </button>
+        <button class="btn" (click)="submit('WHEEL')" [disabled]="busy()">让转盘替我选</button>
+        @if (myChoice(); as mine) {
+          <span class="muted small">你已选择：{{ mine.dishName }}{{ mine.recipeName ? ' · ' + mine.recipeName : '' }}{{ mine.note ? ' · ' + mine.note : '' }}</span>
+        }
+      </div>
+    }
+
+    <div class="section">
+      <div class="section-title">
+        <h3>今日菜品</h3>
+        <span class="muted small">得票最高的前 {{ vote.topN }} 道</span>
+      </div>
+      <div class="btn-row">
+        @for (winner of winners(); track winner.id) {
+          <span class="badge green">{{ winner.name }}</span>
+        } @empty {
+          <span class="muted small">暂无结果</span>
+        }
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">
+        <h3>投票明细</h3>
+        <span class="muted small">共 {{ vote.results.length }} 人提交</span>
+      </div>
+      @for (group of groupedResults(); track group.dishId) {
+        <div class="result-group">
+          <div class="result-head">
+            <b>{{ group.name }}</b>
+            <span class="badge orange">{{ group.results.length }} 票</span>
+          </div>
+          <div class="result-list">
+            @for (result of group.results; track result.id) {
+              <div class="result-row">
+                <app-avatar [name]="result.displayName || result.email" [size]="26" />
+                <b>{{ result.displayName || result.email }}</b>
+                <span class="muted small">{{ result.email }}</span>
+                <span class="badge gray">{{ sourceLabel(result.source) }}</span>
+                @if (result.recipeName) { <span class="muted small">菜谱：{{ result.recipeName }}</span> }
+                @if (result.note) { <span class="muted small">备注：{{ result.note }}</span> }
+                <span class="muted small" style="margin-left: auto">{{ formatDateTime(result.createdAt) }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      } @empty {
+        <div class="empty">还没有人提交选择</div>
+      }
+    </div>
+  }
+</div>

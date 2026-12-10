@@ -1,1 +1,4 @@
 :host { display: block; }
+.history-link { text-decoration: none; border-radius: 8px; padding-left: 6px; padding-right: 6px; transition: background .15s ease; }
+.history-link:hover { background: var(--brand-soft); }
+.history-hint { color: var(--brand); font-weight: 600; }

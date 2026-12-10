@@ -1,1 +1,7 @@
 :host { display: block; }
+
+.vote-winners {
+  background: var(--green-soft); color: var(--green); border-radius: 10px;
+  padding: 10px 12px; margin-bottom: 12px; font-size: 13px; font-weight: 700; line-height: 1.6;
+}
+.result-person { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -1,1 +1,25 @@
 :host { display: block; }
+
+.ing-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--gap); align-items: start; }
+
+.ingredient-card {
+  border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+  background: var(--surface-2); min-width: 0;
+}
+
+.unit-panel { position: sticky; top: 84px; }
+.unit-add { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 10px; }
+.unit-add .btn { justify-self: start; }
+.unit-list { display: flex; flex-direction: column; gap: 2px; max-height: 460px; overflow-y: auto; }
+.unit-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 6px; border-bottom: 1px solid var(--line); font-size: 13px;
+}
+.unit-item:last-child { border-bottom: 0; }
+.unit-item b { margin-right: 6px; }
+
+@media (max-width: 900px) {
+  .ing-layout { grid-template-columns: 1fr; }
+  .unit-panel { position: static; }
+  .unit-list { max-height: none; }
+}

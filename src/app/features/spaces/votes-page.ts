@@ -1,81 +1,114 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { apiError, ApiService } from '../../core/api.service';
-import { Category, Dish, Recipe, SpaceMember, Vote, VoteResult } from '../../core/models';
+import { Category, Dish, SpaceMember, Vote, VoteResult } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vInt, vNonEmpty, vOptional, vRequired } from '../../core/validation';
+import { AvatarComponent } from '../../shared/avatar.component';
 import { SpaceContext } from '../space-context.service';
+
+import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
 
 @Component({
   selector: 'app-votes-page',
-  imports: [],
+  imports: [RouterLink, AvatarComponent, InfiniteScrollDirective],
   templateUrl: './votes-page.html',
   styleUrl: './votes-page.scss',
 })
-export class VotesPage {
+export class VotesPage implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   readonly ctx = inject(SpaceContext);
 
   readonly votes = signal<Vote[]>([]);
+  readonly total = signal(0);
+  readonly page = signal(1);
+  readonly hasMore = signal(false);
+  readonly loading = signal(true);
+  readonly loadingMore = signal(false);
+  readonly keyword = signal('');
   readonly dishes = signal<Dish[]>([]);
   readonly categories = signal<Category[]>([]);
-  readonly recipes = signal<Recipe[]>([]);
   readonly members = signal<SpaceMember[]>([]);
-  readonly loading = signal(true);
   readonly showCreate = signal(false);
   readonly title = signal('今天吃什么？');
   readonly note = signal('');
   readonly voteDate = signal(this.today());
-  readonly deadline = signal('');
+  readonly deadline = signal(this.endOfToday());
   readonly selectedIds = signal<string[]>([]);
   readonly scopeCategoryIds = signal<string[]>([]);
   readonly memberIds = signal<string[]>([]);
   readonly topN = signal(1);
+  readonly limit = 10;
+  readonly expandedMembers = signal(false);
+  readonly expandedCategories = signal(false);
+  readonly expandedDishes = signal(false);
   readonly fieldErrors = signal<FieldErrors>({});
   readonly highlight = this.route.snapshot.queryParamMap.get('highlight');
-
-  readonly activeVote = computed(() => this.votes().find((vote) => vote.status === 'OPEN') ?? null);
+  private searchTimer?: ReturnType<typeof setTimeout>;
 
   readonly candidateDishes = computed(() => {
     const scope = this.scopeCategoryIds();
     return scope.length ? this.dishes().filter((dish) => scope.includes(dish.categoryId)) : this.dishes();
   });
 
+  readonly visibleMembers = computed(() =>
+    this.expandedMembers() ? this.members() : this.members().slice(0, this.limit),
+  );
+  readonly visibleCategories = computed(() =>
+    this.expandedCategories() ? this.categories() : this.categories().slice(0, this.limit),
+  );
+  readonly visibleCandidateDishes = computed(() =>
+    this.expandedDishes() ? this.candidateDishes() : this.candidateDishes().slice(0, this.limit),
+  );
+
   constructor() {
-    this.load();
+    this.load(true);
+    this.loadMeta();
   }
 
-  load(): void {
+  loadMeta(): void {
     const id = this.ctx.spaceId();
-    this.api.listCategories(id).subscribe({
-      next: (categories) => this.categories.set(categories),
-      error: (err) => this.toast.error(apiError(err)),
-    });
-    this.api.listRecipes(id).subscribe({
-      next: (recipes) => this.recipes.set(recipes),
-      error: (err) => this.toast.error(apiError(err)),
-    });
-    this.api.listDishes(id).subscribe({
-      next: (dishes) => this.dishes.set(dishes),
-      error: (err) => this.toast.error(apiError(err)),
-    });
-    this.api.listMembers(id).subscribe({
-      next: (members) => this.members.set(members),
-      error: (err) => this.toast.error(apiError(err)),
-    });
-    this.api.listVotes(id).subscribe({
-      next: (votes) => {
-        this.votes.set(votes);
+    this.api.listCategories(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.categories.set(res.items), error: () => {} });
+    this.api.listDishes(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.dishes.set(res.items), error: () => {} });
+    this.api.listMembers(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.members.set(res.items), error: () => {} });
+  }
+
+  load(reset = true): void {
+    if (reset) {
+      this.page.set(1);
+      this.loading.set(true);
+    } else {
+      this.loadingMore.set(true);
+    }
+    this.api.listVotes(this.ctx.spaceId(), { page: this.page(), pageSize: 6, search: this.keyword().trim() }).subscribe({
+      next: (res) => {
+        this.votes.set(reset ? res.items : [...this.votes(), ...res.items]);
+        this.total.set(res.total);
+        this.hasMore.set(res.hasMore);
         this.loading.set(false);
+        this.loadingMore.set(false);
       },
       error: (err) => {
         this.toast.error(apiError(err));
         this.loading.set(false);
+        this.loadingMore.set(false);
       },
     });
+  }
+
+  loadMore(): void {
+    if (!this.hasMore() || this.loadingMore()) return;
+    this.page.update((p) => p + 1);
+    this.load(false);
+  }
+
+  onSearch(value: string): void {
+    this.keyword.set(value);
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.load(true), 300);
   }
 
   toggleDish(id: string, checked: boolean): void {
@@ -84,8 +117,9 @@ export class VotesPage {
 
   toggleCategory(id: string, checked: boolean): void {
     this.scopeCategoryIds.update((ids) => (checked ? [...ids, id] : ids.filter((item) => item !== id)));
-    // 范围变化后清掉不在范围内的候选菜
-    const allowed = this.dishes().filter((dish) => !this.scopeCategoryIds().length || this.scopeCategoryIds().includes(dish.categoryId));
+    const allowed = this.dishes().filter(
+      (dish) => !this.scopeCategoryIds().length || this.scopeCategoryIds().includes(dish.categoryId),
+    );
     this.selectedIds.update((ids) => ids.filter((id) => allowed.some((dish) => dish.id === id)));
   }
 
@@ -94,31 +128,11 @@ export class VotesPage {
   }
 
   selectAllMembers(): void {
-    this.memberIds.set(this.members().filter((m) => m.canView).map((m) => m.userId));
+    this.memberIds.set(this.members().map((m) => m.userId));
   }
 
   categoryName(id: string): string {
     return this.categories().find((category) => category.id === id)?.name ?? '未分类';
-  }
-
-  recipeName(id?: string): string {
-    return id ? this.recipes().find((recipe) => recipe.id === id)?.title ?? '菜谱已删除' : '未选菜谱';
-  }
-
-  /** ISO UTC 时间转为本地可读时间，避免直接 slice 显示成 UTC */
-  formatDateTime(value: string): string {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
-
-  memberNames(vote: Vote): string {
-    if (!vote.memberIds?.length) return '全部成员';
-    return vote.memberIds
-      .map((id) => this.members().find((m) => m.userId === id)?.displayName || this.members().find((m) => m.userId === id)?.email || '已移除成员')
-      .join('、');
   }
 
   clearError(field: string): void {
@@ -132,7 +146,9 @@ export class VotesPage {
 
   create(): void {
     const selected = this.selectedIds();
-    const topNError = vInt(this.topN(), '入选菜数', 1, Math.max(1, selected.length), true);
+    // 不勾选候选菜 = 全选当前范围（分类过滤后）的全部菜品
+    const effectiveDishIds = selected.length ? selected : this.candidateDishes().map((dish) => dish.id);
+    const topNError = vInt(this.topN(), '入选菜数', 1, Math.max(1, effectiveDishIds.length), true);
     const deadlineValue = this.deadline();
     let deadlineErr: string | null = vRequired(deadlineValue, '结束时间');
     if (!deadlineErr) {
@@ -146,8 +162,12 @@ export class VotesPage {
       voteDate: vRequired(this.voteDate(), '投票日期'),
       deadline: deadlineErr,
       memberIds: vNonEmpty(this.memberIds(), '参与成员'),
-      dishIds: vNonEmpty(selected, '候选菜'),
-      topN: topNError ?? (selected.length > 0 && this.topN() > selected.length ? `入选菜数不能超过候选菜数量（${selected.length}）` : null),
+      dishIds: effectiveDishIds.length ? null : '当前范围下没有可选的菜品',
+      topN:
+        topNError ??
+        (effectiveDishIds.length > 0 && this.topN() > effectiveDishIds.length
+          ? `入选菜数不能超过候选菜数量（${effectiveDishIds.length}）`
+          : null),
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) return;
@@ -158,7 +178,7 @@ export class VotesPage {
         voteDate: this.voteDate(),
         deadline: new Date(deadlineValue).toISOString(),
         categoryIds: this.scopeCategoryIds(),
-        dishIds: this.selectedIds(),
+        dishIds: effectiveDishIds,
         topN: this.topN(),
         memberIds: this.memberIds(),
       })
@@ -170,7 +190,8 @@ export class VotesPage {
           this.scopeCategoryIds.set([]);
           this.memberIds.set([]);
           this.note.set('');
-          this.load();
+          this.deadline.set(this.endOfToday());
+          this.load(true);
         },
         error: (err) => this.toast.error(apiError(err)),
       });
@@ -181,14 +202,18 @@ export class VotesPage {
     this.api.closeVote(vote.id).subscribe({
       next: () => {
         this.toast.success('投票已结束');
-        this.load();
+        this.load(true);
       },
       error: (err) => this.toast.error(apiError(err)),
     });
   }
 
+  /** 邀请链接与消息一致：/spaces/:spaceId/votes/:voteId，纯路径参数，无 token */
   inviteLink(vote: Vote): string {
-    return `${environment.frontendBaseUrl.replace(/\/$/, '')}/vote/${vote.id}?token=${vote.inviteToken}`;
+    const base = environment.useMock
+      ? window.location.origin
+      : environment.frontendBaseUrl.replace(/\/$/, '');
+    return `${base}/spaces/${vote.spaceId}/votes/${vote.id}`;
   }
 
   copyLink(vote: Vote): void {
@@ -202,6 +227,24 @@ export class VotesPage {
       () => this.toast.success('邀请链接已复制，发给成员即可参与'),
       () => this.toast.info(`请手动复制链接：${link}`),
     );
+  }
+
+  formatDateTime(value: string): string {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  memberNames(vote: Vote): string {
+    if (!vote.memberIds?.length) return '全部成员';
+    return vote.memberIds
+      .map((id) => {
+        const m = this.members().find((x) => x.userId === id);
+        return m?.displayName || m?.email || '已移除成员';
+      })
+      .join('、');
   }
 
   groupedResults(vote: Vote): Array<{ dishId: string; name: string; results: VoteResult[] }> {
@@ -225,6 +268,20 @@ export class VotesPage {
   }
 
   private today(): string {
-    return new Date().toISOString().slice(0, 10);
+    const date = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  /** 结束时间默认「今天 24 点」= 次日 00:00（本地时区） */
+  private endOfToday(): string {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T00:00`;
+  }
+
+  ngOnDestroy(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
   }
 }

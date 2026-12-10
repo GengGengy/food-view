@@ -2,13 +2,14 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { apiError, ApiService } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
+import { AvatarComponent } from '../../shared/avatar.component';
 import { TopbarComponent } from '../../shared/topbar.component';
 import { SpaceContext } from '../space-context.service';
 
 @Component({
   selector: 'app-space-shell',
   providers: [SpaceContext],
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, TopbarComponent],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, TopbarComponent, AvatarComponent],
   templateUrl: './space-shell.html',
   styleUrl: './space-shell.scss',
 })

@@ -1,7 +1,9 @@
 <div class="auth-wrap">
   <div class="card auth-card">
     <div class="auth-head">
-      <div class="brand-mark" style="margin: 0 auto"><img src="/favicon.svg" alt="FoodView" /></div>
+      <a routerLink="/spaces" class="brand-mark" style="margin: 0 auto; display: grid" aria-label="返回首页">
+        <img src="/favicon.svg" alt="FoodView" />
+      </a>
       <h1>{{ isRegister ? '创建账号' : '欢迎回来' }}</h1>
       <p>{{ isRegister ? '注册后即可创建你的选菜空间' : '登录后继续决定今天吃什么' }}</p>
     </div>
@@ -9,13 +11,13 @@
     <form [formGroup]="form" (ngSubmit)="submit()">
       @if (isRegister) {
         <div class="field">
-          <label for="displayName">昵称</label>
+          <label for="displayName">昵称<span class="req">*</span></label>
           <input id="displayName" formControlName="displayName" placeholder="怎么称呼你（最多 30 字）" [class.invalid]="fieldErrors()['displayName']" (input)="clearError('displayName')" />
           @if (fieldErrors()['displayName']) { <span class="error-text">{{ fieldErrors()['displayName'] }}</span> }
         </div>
       }
       <div class="field">
-        <label for="email">邮箱</label>
+        <label for="email">邮箱<span class="req">*</span></label>
         <div style="display: flex; gap: 8px">
           <input id="email" type="email" formControlName="email" placeholder="you@example.com" autocomplete="email" [class.invalid]="fieldErrors()['email']" (input)="clearError('email')" />
           @if (isRegister) {
@@ -28,7 +30,7 @@
       </div>
       @if (isRegister) {
         <div class="field">
-          <label for="code">邮箱验证码</label>
+          <label for="code">邮箱验证码<span class="req">*</span></label>
           <input id="code" formControlName="code" placeholder="6 位验证码" inputmode="numeric" maxlength="6" [class.invalid]="fieldErrors()['code']" (input)="clearError('code')" />
           @if (fieldErrors()['code']) { <span class="error-text">{{ fieldErrors()['code'] }}</span> }
           @if (devCode()) {
@@ -37,12 +39,18 @@
         </div>
       }
       <div class="field">
-        <label for="password">密码</label>
+        <label for="password">密码<span class="req">*</span></label>
         <input id="password" type="password" formControlName="password" placeholder="6 ~ 64 位" [autocomplete]="isRegister ? 'new-password' : 'current-password'" [class.invalid]="fieldErrors()['password']" (input)="clearError('password')" />
         @if (fieldErrors()['password']) { <span class="error-text">{{ fieldErrors()['password'] }}</span> }
       </div>
+      @if (!isRegister) {
+        <label class="checkline">
+          <input type="checkbox" [checked]="remember()" (change)="toggleRemember($any($event.target).checked)" />
+          记住密码（保存在本机，不过期）
+        </label>
+      }
       @if (error()) { <p class="error-text">{{ error() }}</p> }
-      <button class="btn primary" style="width: 100%; margin-top: 4px" type="submit" [disabled]="busy()">
+      <button class="btn primary" style="width: 100%; margin-top: 8px" type="submit" [disabled]="busy()">
         {{ busy() ? '处理中…' : (isRegister ? '注册' : '登录') }}
       </button>
     </form>

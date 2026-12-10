@@ -1,0 +1,59 @@
+<div class="app-shell">
+  <app-topbar title="废弃空间" back="/spaces" />
+
+  <div class="card">
+    <div class="card-title">
+      <div>
+        <h2>废弃空间</h2>
+        <span class="muted small">删除的空间会先移入这里；只有创建人或系统管理员可以恢复，其他人只能查看</span>
+      </div>
+      <div class="btn-row">
+        <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索废弃空间" aria-label="搜索废弃空间" />
+        <a routerLink="/spaces" class="btn small ghost">返回空间列表</a>
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="empty">加载中…</div>
+    } @else if (spaces().length === 0) {
+      <div class="empty">{{ keyword() ? '没有匹配的废弃空间' : '没有废弃的空间' }}</div>
+    } @else {
+      <div class="trash-list">
+        @for (space of spaces(); track space.id) {
+          <div class="trash-row">
+            <app-avatar [name]="space.ownerName || space.ownerEmail" [size]="38" />
+            <div class="list-text" style="flex: 1">
+              <div class="trash-title">
+                <b>{{ space.name }}</b>
+                @if (space.myRole === 'OWNER') {
+                  <span class="badge orange">我创建的</span>
+                } @else {
+                  <span class="badge gray">共享给我</span>
+                }
+                @if (space.isAdminView) { <span class="badge blue">系统管理员视图</span> }
+              </div>
+              <span class="sub">
+                {{ space.description || '暂无描述' }}
+                · 创建人 {{ space.ownerName || space.ownerEmail }}
+                · 删除于 {{ space.deletedAt ? space.deletedAt.slice(0, 16).replace('T', ' ') : '' }}
+              </span>
+            </div>
+            <div class="btn-row">
+              @if (canRestore(space)) {
+                <button class="btn small primary" (click)="restore(space)">恢复</button>
+              } @else {
+                <span class="muted small">只读，不能恢复</span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (hasMore()) {
+        <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+        </div>
+      }
+    }
+  </div>
+</div>

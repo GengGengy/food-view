@@ -1,0 +1,86 @@
+<div
+  class="sel"
+  [class.open]="open()"
+  [class.invalid]="invalid()"
+  [class.is-disabled]="disabled()"
+  (keydown)="keydown($event)"
+>
+  <button
+    #control
+    type="button"
+    class="sel-control"
+    [disabled]="disabled()"
+    [attr.aria-label]="ariaLabel()"
+    [attr.aria-expanded]="open()"
+    aria-haspopup="listbox"
+    (click)="toggle()"
+  >
+    <span class="sel-value" [class.is-placeholder]="!hasSelection()">{{ selectedLabel() }}</span>
+    <span class="sel-caret" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 9l6 6 6-6"></path>
+      </svg>
+    </span>
+  </button>
+
+  @if (open()) {
+    <div
+      class="sel-panel"
+      role="listbox"
+      [style.top.px]="openUp() ? null : panelTop()"
+      [style.bottom.px]="openUp() ? panelBottom() : null"
+      [style.left.px]="panelLeft()"
+      [style.width.px]="panelWidth()"
+      [style.max-height.px]="panelMaxHeight()"
+      (click)="$event.stopPropagation()"
+    >
+      @if (searchable()) {
+        <div class="sel-search-wrap">
+          <input
+            #search
+            class="sel-search"
+            [value]="keyword()"
+            (input)="onKeyword($any($event.target).value)"
+            [placeholder]="searchPlaceholder()"
+            aria-label="搜索选项"
+            autocomplete="off"
+          />
+        </div>
+      }
+
+      <div class="sel-list" (scroll)="onScroll($event)">
+        @if (emptyLabel()) {
+          <button
+            type="button"
+            class="sel-option empty-option"
+            [class.selected]="value() === ''"
+            (click)="chooseEmpty()"
+          >
+            <span class="sel-option-label">{{ emptyLabel() }}</span>
+          </button>
+        }
+
+        @for (option of visible(); track option.value; let i = $index) {
+          @if (showGroup(i)) { <div class="sel-group">{{ option.group }}</div> }
+          <button
+            type="button"
+            class="sel-option"
+            [class.selected]="option.value === value()"
+            (click)="choose(option)"
+          >
+            <span class="sel-option-label">{{ option.label }}</span>
+            @if (option.hint) { <span class="sel-option-hint">{{ option.hint }}</span> }
+          </button>
+        } @empty {
+          <div class="sel-empty">{{ keyword().trim() ? '没有匹配的选项' : '暂无可选项' }}</div>
+        }
+
+        @if (hasMore()) {
+          <div class="sel-more">下滑加载更多 · 已显示 {{ visible().length }}/{{ filtered().length }}</div>
+        } @else if (filtered().length > pageSize()) {
+          <div class="sel-more end">已加载全部 {{ filtered().length }} 项</div>
+        }
+      </div>
+    </div>
+  }
+</div>

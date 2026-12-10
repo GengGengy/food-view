@@ -1,14 +1,15 @@
 <div class="app-shell">
-  <app-topbar label="返回空间" />
+  <app-topbar title="我的" back="/spaces" />
 
-  <div class="page-head">
-    <div>
-      <h1>我的</h1>
-      <p>管理个人资料与登录密码</p>
+  <div class="card profile-card">
+    <div class="profile-head">
+      <app-avatar [name]="auth.user()?.displayName || auth.user()?.email || '食'" [size]="56" />
+      <div class="list-text">
+        <b style="font-size: 17px">{{ auth.user()?.displayName }}</b>
+        <span class="sub">{{ auth.user()?.email }}</span>
+      </div>
     </div>
-  </div>
 
-  <div class="card" style="max-width: 560px">
     <form [formGroup]="form" (ngSubmit)="save()">
       <div class="field">
         <label for="profileEmail">邮箱（不可修改）</label>
@@ -16,7 +17,7 @@
         <span class="field-hint">邮箱作为登录账号，暂不支持修改</span>
       </div>
       <div class="field">
-        <label for="profileName">昵称</label>
+        <label for="profileName">昵称<span class="req">*</span></label>
         <input id="profileName" formControlName="displayName" placeholder="怎么称呼你（最多 30 字）" [class.invalid]="fieldErrors()['displayName']" (input)="clearError('displayName')" />
         @if (fieldErrors()['displayName']) { <span class="error-text">{{ fieldErrors()['displayName'] }}</span> }
       </div>
@@ -25,10 +26,23 @@
         <input id="profilePassword" type="password" formControlName="password" placeholder="6 ~ 64 位；留空表示不修改" autocomplete="new-password" [class.invalid]="fieldErrors()['password']" (input)="clearError('password')" />
         @if (fieldErrors()['password']) { <span class="error-text">{{ fieldErrors()['password'] }}</span> }
       </div>
+      <div class="field">
+        <label>邮件通知</label>
+        <label class="switch">
+          <input type="checkbox" formControlName="allowEmail" />
+          <span class="track"></span>
+          <span class="small">允许向我发送投票邀请、结果等邮件通知</span>
+        </label>
+        <span class="field-hint">关闭后仍会收到站内消息，只是不再发送邮件。</span>
+      </div>
       @if (error()) { <p class="error-text">{{ error() }}</p> }
       <div class="btn-row" style="justify-content: flex-end">
         <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? '保存中…' : '保存修改' }}</button>
       </div>
     </form>
+  </div>
+
+  <div class="profile-footer">
+    <a routerLink="/trash" class="btn ghost">废弃空间</a>
   </div>
 </div>

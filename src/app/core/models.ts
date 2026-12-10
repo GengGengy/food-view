@@ -1,7 +1,23 @@
-// 前后端共享的数据模型定义。后端返回结构请与此处保持一致。
+// 前后端共享的数据模型定义。后端返回结构请与此处保持一致（camelCase）。
 export type Role = 'OWNER' | 'MEMBER';
 export type VoteSource = 'SELECT' | 'WHEEL';
 export type IngredientKind = 'FOOD' | 'SEASONING';
+
+/** 通用分页响应：所有列表接口都返回该结构，支持后端分页 + 搜索 */
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+/** 列表查询参数：page 从 1 开始；search 走后端过滤 */
+export interface PageQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}
 
 export interface User {
   id: string;
@@ -9,10 +25,23 @@ export interface User {
   displayName: string;
   createdAt: string;
   isAdmin: boolean;
+  /** 是否允许接收邮件通知（关闭后仍会收到站内消息） */
+  allowEmail: boolean;
+}
+
+/** 全局用户目录条目（用于共享成员选择，仅暴露名称/邮箱） */
+export interface UserDirectoryItem {
+  id: string;
+  email: string;
+  displayName: string;
+  isAdmin: boolean;
 }
 
 export interface AuthResponse {
+  /** 访问令牌（短期，放在 Authorization: Bearer 中使用） */
   token: string;
+  /** 刷新令牌（长期，仅用于 /auth/refresh；后端只存 Redis） */
+  refreshToken?: string;
   user: User;
 }
 
@@ -31,6 +60,18 @@ export interface RegisterRequest extends LoginRequest {
 export interface ProfilePatch {
   displayName?: string;
   password?: string;
+  /** 是否允许发送邮件通知 */
+  allowEmail?: boolean;
+}
+
+/** 空间转盘配置：选择的菜品持久化在空间上 */
+export interface WheelConfig {
+  spaceId: string;
+  dishIds: string[];
+  /** 已选菜品的摘要，便于在任意分类筛选下展示 */
+  dishes: Array<{ id: string; name: string; categoryId: string }>;
+  updatedBy: string;
+  updatedAt: string;
 }
 
 export interface CreateSpaceRequest {
@@ -38,6 +79,11 @@ export interface CreateSpaceRequest {
   description: string;
   /** 可选：从该空间复制分类、食材库、菜谱、菜品和成员 */
   copyFromSpaceId?: string;
+}
+
+export interface UpdateSpaceRequest {
+  name?: string;
+  description?: string;
 }
 
 export interface AdminUserPatch {
@@ -52,13 +98,19 @@ export interface Space {
   name: string;
   description: string;
   ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
   createdAt: string;
+  updatedAt: string;
+  /** 编辑/删除权限均由后端返回：我的角色、是否可配置、成员数量 */
   myRole: Role;
   canView: boolean;
   canManage: boolean;
   memberCount: number;
-  /** 管理员以超级权限查看此空间时为 true */
+  /** 管理员以超级权限查看时为 true */
   isAdminView: boolean;
+  /** 软删除时间；null/undefined 表示正常空间 */
+  deletedAt?: string | null;
 }
 
 export interface SpaceMember {
@@ -68,9 +120,11 @@ export interface SpaceMember {
   email: string;
   displayName: string;
   role: Role;
+  /** 空间内成员默认都可浏览；canView 固定为 true，保留字段以兼容旧数据 */
   canView: boolean;
+  /** 是否可配置空间内容 */
   canManage: boolean;
-  /** 空间内对该成员的备注 */
+  /** 空间内备注，默认展示，仅共享成员页可修改 */
   note: string;
   createdAt: string;
 }
@@ -82,12 +136,23 @@ export interface Category {
   sortOrder: number;
 }
 
-/** 基础食品或调料，由空间创建者/有配置权限的人维护 */
+/** 可维护的单位表（全局）：个、克、勺、茶匙… 供食材/菜谱选择 */
+export interface Unit {
+  id: string;
+  name: string;
+  kind: IngredientKind | 'ALL';
+  createdAt: string;
+}
+
+/** 基础食品或调料 */
 export interface IngredientItem {
   id: string;
   spaceId: string;
   name: string;
   kind: IngredientKind;
+  /** 默认单位 id（指向单位表） */
+  unitId: string;
+  /** 冗余单位名称，便于展示 */
   defaultUnit: string;
   createdBy: string;
   createdAt: string;
@@ -100,16 +165,18 @@ export interface RecipeItem {
   itemId: string;
   itemName: string;
   quantity: number;
+  unitId: string;
   unit: string;
 }
 
-/** 菜谱由基础食品/调料 + 数量单位组成；一个菜品可绑定多个菜谱 */
+/** 菜谱：归属于某个菜品（一菜多谱），由食材/调料 + 数量单位组成 */
 export interface Recipe {
   id: string;
   spaceId: string;
+  dishId: string;
   title: string;
-  /** 说明：口味、适合的场景等 */
-  description: string;
+  /** 备注：口味、适合场景等 */
+  note: string;
   items: RecipeItem[];
   steps: string;
   minutes: number;
@@ -118,34 +185,53 @@ export interface Recipe {
   createdAt: string;
 }
 
+/** 新增/编辑菜品时内嵌提交的菜谱草稿 */
+export interface RecipeInput {
+  id?: string;
+  title: string;
+  note: string;
+  items: Array<{ itemId: string; quantity: number; unitId: string; unit: string }>;
+  steps: string;
+  minutes: number;
+  servings: number;
+}
+
 export interface Dish {
   id: string;
   spaceId: string;
-  /** 菜品必须归属于一个分类 */
   categoryId: string;
   name: string;
   description: string;
-  imageUrl: string;
   tags: string[];
-  /** 可绑定多个菜谱，菜谱可选项，也可为空 */
+  /** 该菜品下的菜谱 id 列表（后端根据 recipe.dishId 汇总返回） */
   recipeIds: string[];
+  /** 菜谱标题快照，便于列表展示，避免二次查询 */
+  recipeTitles: string[];
   createdBy: string;
   createdAt: string;
+  updatedAt: string;
+}
+
+/** 新增/编辑菜品请求，内嵌一到多个菜谱 */
+export interface DishInput {
+  categoryId: string;
+  name: string;
+  description: string;
+  tags: string[];
+  recipes: RecipeInput[];
 }
 
 export interface VoteResult {
   id: string;
   voteId: string;
-  /** 实名：提交结果的账号 id，邮件链接场景也必填 */
   userId: string;
   email: string;
+  displayName: string;
   dishId: string;
   dishName: string;
   source: VoteSource;
-  /** 投票时选中的菜谱，可为空 */
   recipeId?: string;
   recipeName?: string;
-  /** 投票备注 */
   note?: string;
   createdAt: string;
 }
@@ -154,68 +240,39 @@ export interface Vote {
   id: string;
   spaceId: string;
   title: string;
+  note: string;
   voteDate: string;
   deadline: string;
   createdBy: string;
+  createdByName: string;
   createdAt: string;
   status: 'OPEN' | 'CLOSED';
-  /** 圈定的菜品分类范围 */
   categoryIds: string[];
   dishIds: string[];
-  /** 得票最高的前 N 道菜为今日菜品 */
   topN: number;
-  /** 发起人填写的投票备注 */
-  note: string;
-  /** 被邀请参与的成员 userId 列表（实名白名单，空表示全部成员） */
   memberIds: string[];
-  /** 当前得票前 N 的菜品 id，后端随结果实时更新 */
   winners: string[];
-  inviteToken: string;
   results: VoteResult[];
-}
-
-/** 通过邮件链接访问时返回的脱敏投票信息 */
-export interface PublicVote {
-  id: string;
-  title: string;
-  note: string;
-  voteDate: string;
-  deadline: string;
-  status: 'OPEN' | 'CLOSED';
-  options: Array<{
-    id: string;
-    name: string;
-    recipes: Array<{ id: string; title: string; description: string }>;
-  }>;
-  /** 可参与投票的空间成员（实名身份，禁止匿名） */
-  members: Array<{ id: string; email: string; displayName: string }>;
-  resultCount: number;
-  myChoice?: VoteResult;
 }
 
 export interface CreateVoteRequest {
   title: string;
   note: string;
   voteDate: string;
-  /** 必填：结束时间（datetime-local 值或 ISO 字符串） */
   deadline: string;
   categoryIds: string[];
   dishIds: string[];
   topN: number;
-  /** 被邀请参与的成员 userId；非空时只有这些成员能提交 */
   memberIds: string[];
 }
 
-/** 提交投票结果；邮件链接场景 userId 必填，登录场景由后端从 JWT 获取 */
 export interface VoteSubmitRequest {
   dishId: string;
   source: VoteSource;
   recipeId?: string;
   note?: string;
-  userId?: string;
 }
 
-/** 历史记录：每日投票入选菜 + 转盘随机到的菜 */
 export interface HistoryEntry {
   id: string;
   spaceId: string;
@@ -224,5 +281,38 @@ export interface HistoryEntry {
   dishId: string;
   dishName: string;
   voteId?: string;
+  /** 产生该记录的用户（转盘为点击转盘的人，投票为入选结果） */
+  createdBy?: string;
   createdAt: string;
+}
+
+/** 站内消息：管理员可发布全局/指定空间/指定用户；系统事件也会生成消息 */
+export type MessageScope = 'GLOBAL' | 'SPACE' | 'USER';
+
+export interface AppMessage {
+  id: string;
+  scope: MessageScope;
+  spaceId?: string;
+  spaceName?: string;
+  /** 指定用户消息时的接收人；GLOBAL/SPACE 为空 */
+  userId?: string;
+  title: string;
+  body: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  /** 跳转链接（如投票邀请/结果页），空表示纯文本消息 */
+  link?: string;
+  /** 已读用户 id 列表 */
+  readBy: string[];
+}
+
+export interface CreateMessageRequest {
+  scope: MessageScope;
+  spaceId?: string;
+  userIds?: string[];
+  title: string;
+  body: string;
+  /** 可选跳转链接（站内路径或完整 URL） */
+  link?: string;
 }

@@ -33,16 +33,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/spaces/ingredients-page').then((m) => m.IngredientsPage),
       },
       {
-        path: 'recipes',
-        loadComponent: () => import('./features/spaces/recipes-page').then((m) => m.RecipesPage),
-      },
-      {
         path: 'wheel',
         loadComponent: () => import('./features/spaces/wheel-page').then((m) => m.WheelPage),
       },
       {
         path: 'votes',
         loadComponent: () => import('./features/spaces/votes-page').then((m) => m.VotesPage),
+      },
+      {
+        path: 'votes/:voteId',
+        loadComponent: () => import('./features/spaces/vote-detail-page').then((m) => m.VoteDetailPage),
       },
       {
         path: 'history',
@@ -60,13 +60,19 @@ export const routes: Routes = [
     loadComponent: () => import('./features/profile/profile-page').then((m) => m.ProfilePage),
   },
   {
+    path: 'trash',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/profile/trash-page').then((m) => m.TrashPage),
+  },
+  {
+    path: 'messages',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/messages/messages-page').then((m) => m.MessagesPage),
+  },
+  {
     path: 'admin',
     canActivate: [authGuard],
     loadComponent: () => import('./features/admin/admin-page').then((m) => m.AdminPage),
-  },
-  {
-    path: 'vote/:voteId',
-    loadComponent: () => import('./features/vote/public-vote-page').then((m) => m.PublicVotePage),
   },
   { path: '**', redirectTo: 'spaces' },
 ];

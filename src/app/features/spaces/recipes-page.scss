@@ -1,5 +1,0 @@
-:host { display: block; }
-.ingredient-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px 82px 34px; gap: 6px; margin-bottom: 6px; }
-.ingredient-row select, .ingredient-row input { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); min-width: 0; }
-.ingredient-row button { padding: 6px; }
-@media (max-width: 520px) { .ingredient-row { grid-template-columns: 1fr 1fr; } }

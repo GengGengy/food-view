@@ -1,0 +1,8 @@
+:host { display: block; }
+.trash-list { display: flex; flex-direction: column; gap: 10px; }
+.trash-row {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+  flex-wrap: wrap; min-width: 0;
+}
+.trash-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

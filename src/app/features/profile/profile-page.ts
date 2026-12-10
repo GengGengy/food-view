@@ -1,14 +1,16 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { apiError } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vPassword, vRequired } from '../../core/validation';
+import { AvatarComponent } from '../../shared/avatar.component';
 import { TopbarComponent } from '../../shared/topbar.component';
 
 @Component({
   selector: 'app-profile-page',
-  imports: [ReactiveFormsModule, TopbarComponent],
+  imports: [ReactiveFormsModule, RouterLink, TopbarComponent, AvatarComponent],
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.scss',
 })
@@ -25,6 +27,7 @@ export class ProfilePage {
     email: [{ value: '', disabled: true }],
     displayName: ['', [Validators.required, Validators.maxLength(30)]],
     password: [''],
+    allowEmail: [true],
   });
 
   constructor() {
@@ -32,6 +35,7 @@ export class ProfilePage {
     this.form.patchValue({
       email: user?.email ?? '',
       displayName: user?.displayName ?? '',
+      allowEmail: user?.allowEmail !== false,
     });
   }
 
@@ -47,7 +51,7 @@ export class ProfilePage {
 
   save(): void {
     this.error.set('');
-    const { displayName, password } = this.form.getRawValue();
+    const { displayName, password, allowEmail } = this.form.getRawValue();
     const errors = validate({
       displayName: vRequired(displayName, '昵称', 30),
       password: vPassword(password, false),
@@ -61,6 +65,7 @@ export class ProfilePage {
     this.auth
       .updateProfile({
         displayName: displayName.trim(),
+        allowEmail,
         ...(password ? { password } : {}),
       })
       .subscribe({

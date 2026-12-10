@@ -1,0 +1,56 @@
+<div class="app-shell">
+  <app-topbar title="消息" back="/spaces" />
+
+  <div class="card">
+    <div class="card-title">
+      <div>
+        <h2>站内消息</h2>
+        <span class="muted small">共 {{ total() }} 条 · 添加成员、投票等事件会自动通知；管理员可发布全局/空间/个人消息</span>
+      </div>
+      <div class="btn-row">
+        <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索消息" aria-label="搜索消息" />
+        <button class="btn small" (click)="markAll(auth.user()?.id || '')">全部已读</button>
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="empty">加载中…</div>
+    } @else if (messages().length === 0) {
+      <div class="empty">{{ keyword() ? '没有匹配的消息' : '暂无消息' }}</div>
+    } @else {
+      <div class="msg-list">
+        @for (message of messages(); track message.id) {
+          <div
+            class="msg-card"
+            [class.unread]="isUnread(message, auth.user()?.id || '')"
+            [class.has-link]="!!message.link"
+            (click)="openMessage(message)"
+            (keydown.enter)="openMessage(message)"
+            role="button"
+            tabindex="0"
+            [attr.aria-label]="message.link ? message.title + '，点击查看绑定页面' : message.title"
+          >
+            <div class="msg-body">
+              <h4>
+                {{ message.title }}
+                <span class="badge gray">{{ scopeLabel(message) }}</span>
+                @if (isUnread(message, auth.user()?.id || '')) { <span class="badge orange">未读</span> }
+              </h4>
+              <p>{{ message.body }}</p>
+              @if (message.link) {
+                <a class="msg-link" [href]="messageHref(message)" (click)="openMessage(message, $event)">查看详情 →</a>
+              }
+              <div class="msg-meta">{{ message.createdByName }} · {{ message.createdAt.slice(0, 16).replace('T', ' ') }}</div>
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (hasMore()) {
+        <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+        </div>
+      }
+    }
+  </div>
+</div>

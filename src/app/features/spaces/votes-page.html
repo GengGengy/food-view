@@ -2,16 +2,19 @@
   <div class="card-title">
     <div>
       <h2>每日投票</h2>
-      <span class="muted small">同一天可发起多次投票；圈定菜品范围与参与成员，成员选菜或转盘结果都会记录并通知发起人</span>
+      <span class="muted small">同一天可发起多次；圈定菜品与参与成员，成员选菜或转盘结果都会记录并通知发起人</span>
     </div>
-    @if (ctx.canManage()) { <button class="btn primary" (click)="showCreate.set(true)">＋ 发起投票</button> }
+    <div class="btn-row">
+      <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索投票标题/备注" aria-label="搜索投票" />
+      @if (ctx.canManage()) { <button class="btn primary" (click)="showCreate.set(true)">＋ 发起投票</button> }
+    </div>
   </div>
 </div>
 
 @if (loading()) {
   <div class="empty">加载中…</div>
 } @else if (votes().length === 0) {
-  <div class="empty">还没有投票，点击「发起投票」开始</div>
+  <div class="empty">{{ keyword() ? '没有匹配的投票' : '还没有投票，点击「发起投票」开始' }}</div>
 } @else {
   @for (vote of votes(); track vote.id) {
     <div class="card">
@@ -22,46 +25,49 @@
             @if (highlight === vote.id) { <span class="badge orange">最新结果</span> }
           </h2>
           <div class="muted small" style="margin-top: 4px">
-            投票日期 {{ vote.voteDate }}
-            · 截止 {{ formatDateTime(vote.deadline) }}
-            · 菜品范围：{{ vote.categoryIds?.length ? vote.categoryIds.map(id => categoryName(id)).join('、') : '全部菜品' }}
-            · 参与成员：{{ memberNames(vote) }}
+            投票日期 {{ vote.voteDate }} · 截止 {{ formatDateTime(vote.deadline) }}
+            · 范围：{{ vote.categoryIds?.length ? vote.categoryIds.map(id => categoryName(id)).join('、') : '全部菜品' }}
+            · 参与：{{ memberNames(vote) }}
           </div>
-          @if (vote.note) { <p class="vote-note">备注：{{ vote.note }}</p> }
         </div>
         <div class="btn-row">
           <span class="badge" [class.green]="vote.status === 'OPEN'" [class.gray]="vote.status === 'CLOSED'">
             {{ vote.status === 'OPEN' ? '进行中' : '已结束' }}
           </span>
+          <a class="btn small ghost" [routerLink]="['/spaces', ctx.spaceId(), 'votes', vote.id]">查看详情</a>
           @if (vote.status === 'OPEN' && ctx.canManage()) {
             <button class="btn small danger" (click)="close(vote)">结束投票</button>
           }
         </div>
       </div>
 
-      <div style="background: var(--green-soft); color: var(--green); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; font-weight: 700">
-        今日菜品（得票前 {{ vote.topN }}）：{{ winnerNames(vote) }}
-      </div>
+      @if (vote.note) { <p class="vote-note">备注：{{ vote.note }}</p> }
+
+      <div class="vote-winners">今日菜品（得票前 {{ vote.topN }}）：{{ winnerNames(vote) }}</div>
 
       <div class="link-box">
         <span style="flex: 1">{{ inviteLink(vote) }}</span>
         <button class="btn small" (click)="copyLink(vote)">复制邀请链接</button>
       </div>
-      <p class="muted small">后端在成员提交结果时，会向发起人发送带此链接的结果通知邮件。</p>
+      <p class="muted small">参与成员登录后打开此链接即可投票；同一链接也用于结果通知邮件与站内消息。</p>
 
       <div style="margin-top: 14px">
         <h3 style="font-size: 15px; margin: 0 0 8px">投票结果（{{ vote.results.length }} 条）</h3>
         @for (group of groupedResults(vote); track group.dishId) {
           <div class="result-row" style="flex-wrap: wrap">
-            <b style="min-width: 120px">{{ group.name }}</b>
+            <b style="min-width: 110px">{{ group.name }}</b>
             <span class="badge orange">{{ group.results.length }} 票</span>
             <div class="result-bar" [style.width.%]="(group.results.length / (vote.results.length || 1)) * 100"></div>
-            <div style="width: 100%; padding-left: 8px">
+            <div style="width: 100%; padding-left: 4px; display: flex; flex-direction: column; gap: 6px">
               @for (result of group.results; track result.id) {
-                <span class="tag">
-                  {{ result.email }} · {{ result.source === 'WHEEL' ? '转盘' : '选菜' }} · 菜谱：{{ recipeName(result.recipeId) }} · {{ result.createdAt.slice(5, 16).replace('T', ' ') }}
-                </span>
-                @if (result.note) { <span class="tag">备注：{{ result.note }}</span> }
+                <div class="result-person">
+                  <app-avatar [name]="result.displayName || result.email" [size]="24" />
+                  <span class="small">{{ result.displayName || result.email }}</span>
+                  <span class="tag">{{ result.source === 'WHEEL' ? '转盘' : '选菜' }}</span>
+                  @if (result.recipeName) { <span class="tag">菜谱：{{ result.recipeName }}</span> }
+                  <span class="muted small">{{ formatDateTime(result.createdAt) }}</span>
+                  @if (result.note) { <span class="tag">备注：{{ result.note }}</span> }
+                </div>
               }
             </div>
           </div>
@@ -71,6 +77,12 @@
       </div>
     </div>
   }
+
+  @if (hasMore()) {
+    <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+      <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+    </div>
+  }
 }
 
 @if (showCreate()) {
@@ -78,7 +90,7 @@
     <div class="modal" (click)="$event.stopPropagation()">
       <h2>发起投票</h2>
       <div class="field">
-        <label>投票标题</label>
+        <label>投票标题<span class="req">*</span></label>
         <input [value]="title()" (input)="title.set($any($event.target).value); clearError('title')" placeholder="最多 60 字" [class.invalid]="fieldErrors()['title']" />
         @if (fieldErrors()['title']) { <span class="error-text">{{ fieldErrors()['title'] }}</span> }
       </div>
@@ -87,57 +99,74 @@
         <textarea [value]="note()" (input)="note.set($any($event.target).value); clearError('note')" placeholder="例如：本周想吃得清淡一点" [class.invalid]="fieldErrors()['note']"></textarea>
         @if (fieldErrors()['note']) { <span class="error-text">{{ fieldErrors()['note'] }}</span> }
       </div>
-      <div class="grid cols-2">
+      <div class="form-grid">
         <div class="field">
-          <label>投票日期</label>
+          <label>投票日期<span class="req">*</span></label>
           <input type="date" [value]="voteDate()" (input)="voteDate.set($any($event.target).value); clearError('voteDate')" [class.invalid]="fieldErrors()['voteDate']" />
           @if (fieldErrors()['voteDate']) { <span class="error-text">{{ fieldErrors()['voteDate'] }}</span> }
         </div>
         <div class="field">
-          <label>结束时间（必填，须晚于当前时间）</label>
+          <label>结束时间<span class="req">*</span>（须晚于当前时间）</label>
           <input type="datetime-local" [value]="deadline()" (input)="deadline.set($any($event.target).value); clearError('deadline')" [class.invalid]="fieldErrors()['deadline']" />
           @if (fieldErrors()['deadline']) { <span class="error-text">{{ fieldErrors()['deadline'] }}</span> }
         </div>
       </div>
+
       <div class="field">
-        <label>参与成员（必选，只有被选中的成员能投票）</label>
+        <label>参与成员<span class="req">*</span>（只有被选中的成员能投票）</label>
         <div class="btn-row" style="margin-bottom: 6px">
           <button type="button" class="btn small ghost" (click)="selectAllMembers()">全选成员</button>
           <button type="button" class="btn small ghost" (click)="memberIds.set([]); clearError('memberIds')">清空</button>
         </div>
-        @for (member of members(); track member.id) {
-          @if (member.canView) {
-            <label class="checkline">
+        <div class="check-grid">
+          @for (member of visibleMembers(); track member.id) {
+            <label class="check-card" [class.checked]="memberIds().includes(member.userId)">
               <input type="checkbox" [checked]="memberIds().includes(member.userId)" (change)="toggleMember(member.userId, $any($event.target).checked); clearError('memberIds')" />
-              {{ member.displayName || member.email }} <span class="muted small">（{{ member.email }}）</span>
+              <span>{{ member.displayName || member.email }} <span class="muted small">（{{ member.email }}）</span></span>
             </label>
-          }
-        } @empty { <span class="muted small">空间暂无可浏览成员</span> }
+          } @empty { <span class="muted small">空间暂无可参与成员</span> }
+        </div>
+        @if (members().length > limit) {
+          <button type="button" class="btn small ghost" (click)="expandedMembers.set(!expandedMembers())">{{ expandedMembers() ? '收起' : '展开全部 ' + members().length + ' 人' }}</button>
+        }
         @if (fieldErrors()['memberIds']) { <span class="error-text">{{ fieldErrors()['memberIds'] }}</span> }
       </div>
+
       <div class="field">
-        <label>入选菜数（得票最高的前 N 道作为今日菜品）</label>
+        <label>入选菜数<span class="req">*</span>（得票最高的前 N 道作为今日菜品）</label>
         <input type="number" min="1" [value]="topN()" (input)="topN.set($any($event.target).valueAsNumber); clearError('topN')" [class.invalid]="fieldErrors()['topN']" />
         @if (fieldErrors()['topN']) { <span class="error-text">{{ fieldErrors()['topN'] }}</span> }
       </div>
+
       <div class="field">
         <label>圈定菜品范围（按分类筛选，可多选；不选则全部菜品）</label>
-        @for (category of categories(); track category.id) {
-          <label class="checkline" style="margin: 4px 0">
-            <input type="checkbox" [checked]="scopeCategoryIds().includes(category.id)" (change)="toggleCategory(category.id, $any($event.target).checked)" />
-            {{ category.name }}
-          </label>
-        } @empty { <span class="muted small">暂无分类</span> }
+        <div class="check-grid">
+          @for (category of visibleCategories(); track category.id) {
+            <label class="check-card" [class.checked]="scopeCategoryIds().includes(category.id)">
+              <input type="checkbox" [checked]="scopeCategoryIds().includes(category.id)" (change)="toggleCategory(category.id, $any($event.target).checked)" />
+              <span>{{ category.name }}</span>
+            </label>
+          } @empty { <span class="muted small">暂无分类</span> }
+        </div>
+        @if (categories().length > limit) {
+          <button type="button" class="btn small ghost" (click)="expandedCategories.set(!expandedCategories())">{{ expandedCategories() ? '收起' : '展开全部 ' + categories().length + ' 个分类' }}</button>
+        }
       </div>
       <div class="field">
-        <label>候选菜品（范围内）</label>
-        @for (dish of candidateDishes(); track dish.id) {
-          <label class="checkline">
-            <input type="checkbox" [checked]="selectedIds().includes(dish.id)" (change)="toggleDish(dish.id, $any($event.target).checked); clearError('dishIds'); clearError('topN')" />
-            {{ dish.name }}
-          </label>
-        }         @empty {
-          <span class="muted small">请先在「选菜」中添加菜品</span>
+        <label>候选菜品（范围内，可不选）</label>
+        <div class="check-grid">
+          @for (dish of visibleCandidateDishes(); track dish.id) {
+            <label class="check-card" [class.checked]="selectedIds().includes(dish.id)">
+              <input type="checkbox" [checked]="selectedIds().includes(dish.id)" (change)="toggleDish(dish.id, $any($event.target).checked); clearError('dishIds'); clearError('topN')" />
+              <span>{{ dish.name }}</span>
+            </label>
+          } @empty {
+            <span class="muted small">请先在「选菜」中添加菜品</span>
+          }
+        </div>
+        <span class="field-hint">不勾选表示全选当前范围内的 {{ candidateDishes().length }} 道菜。</span>
+        @if (candidateDishes().length > limit) {
+          <button type="button" class="btn small ghost" (click)="expandedDishes.set(!expandedDishes())">{{ expandedDishes() ? '收起' : '展开全部 ' + candidateDishes().length + ' 道' }}</button>
         }
         @if (fieldErrors()['dishIds']) { <span class="error-text">{{ fieldErrors()['dishIds'] }}</span> }
       </div>

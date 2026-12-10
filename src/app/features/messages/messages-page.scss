@@ -1,0 +1,10 @@
+:host { display: block; }
+.msg-list { display: flex; flex-direction: column; gap: 10px; }
+.msg-card { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.msg-card:hover { border-color: #e9cdbb; box-shadow: 0 6px 18px rgba(60, 45, 30, .07); }
+.msg-link {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 8px;
+  color: var(--brand); font-size: 13px; font-weight: 700;
+  padding: 4px 10px; border-radius: 999px; background: var(--brand-soft);
+}
+.msg-link:hover { background: #ffe3d3; }

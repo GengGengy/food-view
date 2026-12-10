@@ -28,6 +28,7 @@ export class AuthPage implements OnDestroy {
   readonly sending = signal(false);
   readonly countdown = signal(0);
   readonly devCode = signal('');
+  readonly remember = signal(false);
   private timer?: ReturnType<typeof setInterval>;
 
   readonly form = this.fb.nonNullable.group({
@@ -36,6 +37,15 @@ export class AuthPage implements OnDestroy {
     displayName: [''],
     code: [''],
   });
+
+  constructor() {
+    // 记住密码：读取本地存储（无过期）并回填
+    const remembered = this.auth.readRemembered();
+    if (remembered) {
+      this.remember.set(true);
+      this.form.patchValue({ email: remembered.email, password: remembered.password });
+    }
+  }
 
   /** 字段变化时清掉该字段的错误提示 */
   clearError(field: string): void {
@@ -46,6 +56,11 @@ export class AuthPage implements OnDestroy {
       delete next[field];
       return next;
     });
+  }
+
+  toggleRemember(checked: boolean): void {
+    this.remember.set(checked);
+    if (!checked) this.auth.clearRemembered();
   }
 
   sendCode(): void {
@@ -102,6 +117,10 @@ export class AuthPage implements OnDestroy {
 
     request$.subscribe({
       next: () => {
+        if (!this.isRegister) {
+          if (this.remember()) this.auth.saveRemembered(payload.email, password);
+          else this.auth.clearRemembered();
+        }
         this.toast.success(this.isRegister ? '注册成功，欢迎！' : '登录成功');
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '/spaces';
         void this.router.navigateByUrl(returnUrl);
