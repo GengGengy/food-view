@@ -1,5 +1,5 @@
 # 阶段一：编译 Angular
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
