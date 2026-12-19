@@ -4,9 +4,8 @@ import { apiError, ApiService } from '../../core/api.service';
 import { Space } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { AvatarComponent } from '../../shared/avatar.component';
-import { TopbarComponent } from '../../shared/topbar.component';
-
 import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
+import { TopbarComponent } from '../../shared/topbar.component';
 
 @Component({
   selector: 'app-trash-page',
@@ -19,8 +18,7 @@ export class TrashPage implements OnDestroy {
   private toast = inject(ToastService);
 
   readonly spaces = signal<Space[]>([]);
-  readonly total = signal(0);
-  readonly page = signal(1);
+  readonly cursor = signal('');
   readonly hasMore = signal(false);
   readonly loading = signal(true);
   readonly loadingMore = signal(false);
@@ -33,37 +31,42 @@ export class TrashPage implements OnDestroy {
 
   load(reset = true): void {
     if (reset) {
-      this.page.set(1);
+      this.cursor.set('');
       this.loading.set(true);
     } else {
       this.loadingMore.set(true);
     }
-    this.api.listTrash({ page: this.page(), pageSize: 12, search: this.keyword().trim() }).subscribe({
-      next: (res) => {
-        this.spaces.set(reset ? res.items : [...this.spaces(), ...res.items]);
-        this.total.set(res.total);
-        this.hasMore.set(res.hasMore);
-        this.loading.set(false);
-        this.loadingMore.set(false);
-      },
-      error: (err) => {
-        this.toast.error(apiError(err));
-        this.loading.set(false);
-        this.loadingMore.set(false);
-      },
-    });
+    this.api
+      .listTrash({
+        pageSize: 12,
+        search: this.keyword().trim(),
+        cursor: reset ? undefined : this.cursor(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.spaces.set(reset ? res.items : [...this.spaces(), ...res.items]);
+          this.cursor.set(res.cursor);
+          this.hasMore.set(res.hasMore);
+          this.loading.set(false);
+          this.loadingMore.set(false);
+        },
+        error: (err) => {
+          this.toast.error(apiError(err));
+          this.loading.set(false);
+          this.loadingMore.set(false);
+        },
+      });
   }
 
   loadMore(): void {
     if (!this.hasMore() || this.loadingMore()) return;
-    this.page.update((p) => p + 1);
     this.load(false);
   }
 
   onSearch(value: string): void {
     this.keyword.set(value);
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.load(true), 300);
+    this.searchTimer = setTimeout(() => this.load(true), 500);
   }
 
   /** 只有创建人或系统管理员可以恢复；共享成员只读 */
@@ -80,7 +83,6 @@ export class TrashPage implements OnDestroy {
       next: () => {
         this.toast.success(`已恢复空间「${space.name}」`);
         this.spaces.update((items) => items.filter((s) => s.id !== space.id));
-        this.total.update((t) => Math.max(0, t - 1));
       },
       error: (err) => this.toast.error(apiError(err)),
     });

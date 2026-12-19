@@ -1,19 +1,18 @@
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { apiError, ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { Space } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vOptional, vRequired } from '../../core/validation';
 import { AvatarComponent } from '../../shared/avatar.component';
-import { TopbarComponent } from '../../shared/topbar.component';
-
 import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
-import { SelectComponent, SelectOption } from '../../shared/select.component';
+import { TopbarComponent } from '../../shared/topbar.component';
 
 @Component({
   selector: 'app-spaces-page',
-  imports: [ReactiveFormsModule, TopbarComponent, AvatarComponent, InfiniteScrollDirective, SelectComponent],
+  imports: [ReactiveFormsModule, TopbarComponent, AvatarComponent, InfiniteScrollDirective],
   templateUrl: './spaces-page.html',
   styleUrl: './spaces-page.scss',
 })
@@ -22,10 +21,10 @@ export class SpacesPage implements OnDestroy {
   private router = inject(Router);
   private toast = inject(ToastService);
   private fb = inject(FormBuilder);
+  readonly auth = inject(AuthService);
 
   readonly spaces = signal<Space[]>([]);
-  readonly total = signal(0);
-  readonly page = signal(1);
+  readonly cursor = signal('');
   readonly hasMore = signal(false);
   readonly loading = signal(true);
   readonly loadingMore = signal(false);
@@ -35,21 +34,7 @@ export class SpacesPage implements OnDestroy {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly fieldErrors = signal<FieldErrors>({});
-  readonly copyEnabled = signal(false);
-  readonly copyFrom = signal('');
   readonly editDraft = signal<{ id: string; name: string; description: string } | null>(null);
-
-  /** 复制源空间下拉需要完整列表，不受列表分页影响 */
-  readonly copySpaces = signal<Space[]>([]);
-
-  readonly spaceOptions = computed<SelectOption[]>(() => {
-    const source = this.copySpaces().length ? this.copySpaces() : this.spaces();
-    return source.map((space) => ({
-      value: space.id,
-      label: space.name,
-      hint: space.myRole === 'OWNER' ? '我创建的' : '共享给我',
-    }));
-  });
   private searchTimer?: ReturnType<typeof setTimeout>;
 
   readonly form = this.fb.nonNullable.group({
@@ -58,39 +43,41 @@ export class SpacesPage implements OnDestroy {
   });
 
   constructor() {
-    this.load();
-    this.api.listSpaces({ page: 1, pageSize: 200 }).subscribe({
-      next: (res) => this.copySpaces.set(res.items),
-      error: () => {},
-    });
+    this.load(true);
   }
 
+  /** 后端使用游标分页：返回 { data, cursor }，重置时清空游标，加载更多时带上次返回的 cursor */
   load(reset = true): void {
     if (reset) {
-      this.page.set(1);
+      this.cursor.set('');
       this.loading.set(true);
     } else {
       this.loadingMore.set(true);
     }
-    this.api.listSpaces({ page: this.page(), pageSize: 12, search: this.keyword().trim() }).subscribe({
-      next: (res) => {
-        this.spaces.set(reset ? res.items : [...this.spaces(), ...res.items]);
-        this.total.set(res.total);
-        this.hasMore.set(res.hasMore);
-        this.loading.set(false);
-        this.loadingMore.set(false);
-      },
-      error: (err) => {
-        this.toast.error(apiError(err));
-        this.loading.set(false);
-        this.loadingMore.set(false);
-      },
-    });
+    this.api
+      .listSpaces({
+        pageSize: 12,
+        search: this.keyword().trim(),
+        cursor: reset ? undefined : this.cursor(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.spaces.set(reset ? res.items : [...this.spaces(), ...res.items]);
+          this.cursor.set(res.cursor);
+          this.hasMore.set(res.hasMore);
+          this.loading.set(false);
+          this.loadingMore.set(false);
+        },
+        error: (err) => {
+          this.toast.error(apiError(err));
+          this.loading.set(false);
+          this.loadingMore.set(false);
+        },
+      });
   }
 
   loadMore(): void {
     if (!this.hasMore() || this.loadingMore()) return;
-    this.page.update((p) => p + 1);
     this.load(false);
   }
 
@@ -116,7 +103,6 @@ export class SpacesPage implements OnDestroy {
     const errors = validate({
       name: vRequired(name, '空间名称', 40),
       description: vOptional(description, '描述', 200),
-      ...(this.copyEnabled() ? { copyFrom: vRequired(this.copyFrom(), '源空间') } : {}),
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) {
@@ -124,15 +110,12 @@ export class SpacesPage implements OnDestroy {
       return;
     }
     this.busy.set(true);
-    const copyFromSpaceId = this.copyEnabled() ? this.copyFrom() || undefined : undefined;
-    this.api.createSpace({ name: name.trim(), description: description.trim(), copyFromSpaceId }).subscribe({
+    this.api.createSpace({ name: name.trim(), description: description.trim() }).subscribe({
       next: (space) => {
         this.busy.set(false);
         this.showCreate.set(false);
         this.form.reset();
-        this.copyEnabled.set(false);
-        this.copyFrom.set('');
-        this.toast.success(copyFromSpaceId ? '空间已创建并复制源空间数据' : '空间已创建');
+        this.toast.success('空间已创建');
         void this.router.navigate(['/spaces', space.id, 'dishes']);
       },
       error: (err) => {
@@ -177,7 +160,7 @@ export class SpacesPage implements OnDestroy {
     void this.router.navigate(['/spaces', space.id, 'dishes']);
   }
 
-  /** 只有当前空间的创建人可以编辑/删除（系统管理员也不能操作他人空间） */
+  /** 后端返回 canManage：OWNER 或系统管理员可编辑/删除空间 */
   canEdit(space: Space): boolean {
     return space.myRole === 'OWNER';
   }
@@ -185,7 +168,7 @@ export class SpacesPage implements OnDestroy {
   remove(space: Space, event: Event): void {
     event.stopPropagation();
     if (!this.canEdit(space)) {
-      this.toast.error('只有空间创建人可以删除空间');
+      this.toast.error('没有权限删除该空间');
       return;
     }
     if (!window.confirm(`确定删除空间「${space.name}」吗？删除后可在「我的 → 废弃空间」恢复。`)) return;
@@ -193,7 +176,6 @@ export class SpacesPage implements OnDestroy {
       next: () => {
         this.toast.success('空间已移入废弃空间，可随时恢复');
         this.spaces.update((items) => items.filter((item) => item.id !== space.id));
-        this.total.update((t) => Math.max(0, t - 1));
       },
       error: (err) => this.toast.error(apiError(err)),
     });

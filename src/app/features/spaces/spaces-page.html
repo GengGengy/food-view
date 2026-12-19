@@ -3,7 +3,7 @@
 
   <div class="space-toolbar">
     <div class="search-bar" style="flex: 1">
-      <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索空间名称或描述" aria-label="搜索空间" />
+      <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索空间名称" aria-label="搜索空间" />
     </div>
     <button class="btn primary" (click)="showCreate.set(true)">＋ 新建空间</button>
   </div>
@@ -17,7 +17,13 @@
       @for (space of spaces(); track space.id) {
         <div class="card space-card" (click)="open(space)" (keydown.enter)="open(space)" role="button" tabindex="0" [attr.aria-label]="'进入空间：' + space.name" title="点击进入空间">
           <div class="btn-row">
-            <span class="badge orange">{{ space.myRole === 'OWNER' ? '我创建的' : '共享给我' }}</span>
+            @if (space.isAdminView) {
+              <span class="badge blue">管理员视图</span>
+            } @else if (space.ownerId === auth.user()?.id) {
+              <span class="badge orange">我创建的</span>
+            } @else {
+              <span class="badge gray">共享给我</span>
+            }
             @if (space.canManage) { <span class="badge green">可配置内容</span> }
             <span class="badge gray">{{ space.memberCount }} 位成员</span>
           </div>
@@ -45,7 +51,7 @@
         <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
       </div>
     } @else if (spaces().length > 6) {
-      <div class="end-note">已加载全部 {{ total() }} 个空间</div>
+      <div class="end-note">已加载全部 {{ spaces().length }} 个空间</div>
     }
   }
 
@@ -64,26 +70,6 @@
             <textarea id="spaceDesc" formControlName="description" placeholder="这个空间用来做什么（最多 200 字）" [class.invalid]="fieldErrors()['description']" (input)="clearError('description')"></textarea>
             @if (fieldErrors()['description']) { <span class="error-text">{{ fieldErrors()['description'] }}</span> }
           </div>
-          <label class="checkline">
-            <input type="checkbox" [checked]="copyEnabled()" (change)="copyEnabled.set($any($event.target).checked)" />
-            从其他空间复制数据（可选项）
-          </label>
-          @if (copyEnabled()) {
-            <div class="field">
-              <label for="copyFrom">源空间<span class="req">*</span></label>
-              <app-select
-                id="copyFrom"
-                [options]="spaceOptions()"
-                [value]="copyFrom()"
-                placeholder="请选择空间"
-                [invalid]="!!fieldErrors()['copyFrom']"
-                ariaLabel="源空间"
-                (valueChange)="copyFrom.set($event); clearError('copyFrom')"
-              />
-              @if (fieldErrors()['copyFrom']) { <span class="error-text">{{ fieldErrors()['copyFrom'] }}</span> }
-              <span class="field-hint">将复制分类、食材库、菜谱、菜品和成员；投票与历史记录不复制。</span>
-            </div>
-          }
           @if (error()) { <p class="error-text">{{ error() }}</p> }
           <div class="btn-row" style="justify-content: flex-end">
             <button type="button" class="btn ghost" (click)="showCreate.set(false)">取消</button>

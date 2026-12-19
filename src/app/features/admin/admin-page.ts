@@ -1,13 +1,12 @@
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { apiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { MessageService } from '../../core/message.service';
-import { AdminUserPatch, MessageScope, Space, User, UserDirectoryItem } from '../../core/models';
+import { AdminUserPatch, Space, User } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
-import { FieldErrors, hasErrors, validate, vEmail, vOptional, vPassword, vRequired } from '../../core/validation';
+import { FieldErrors, hasErrors, validate, vEmail, vPassword, vRequired } from '../../core/validation';
 import { AvatarComponent } from '../../shared/avatar.component';
-import { SelectComponent, SelectOption } from '../../shared/select.component';
+import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
 import { TopbarComponent } from '../../shared/topbar.component';
 
 interface UserDraft {
@@ -16,13 +15,12 @@ interface UserDraft {
   displayName: string;
   password: string;
   isAdmin: boolean;
+  allowEmail: boolean;
 }
-
-import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
 
 @Component({
   selector: 'app-admin-page',
-  imports: [RouterLink, TopbarComponent, AvatarComponent, InfiniteScrollDirective, SelectComponent],
+  imports: [RouterLink, TopbarComponent, AvatarComponent, InfiniteScrollDirective],
   templateUrl: './admin-page.html',
   styleUrl: './admin-page.scss',
 })
@@ -30,51 +28,33 @@ export class AdminPage implements OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
   private toast = inject(ToastService);
-  private messages = inject(MessageService);
   readonly auth = inject(AuthService);
 
-  // 账号
+  // 账号（游标分页）
   readonly users = signal<User[]>([]);
-  readonly userTotal = signal(0);
-  readonly userPage = signal(1);
+  readonly userCursor = signal('');
   readonly userHasMore = signal(false);
   readonly userLoading = signal(true);
   readonly userKeyword = signal('');
 
-  // 空间
+  // 空间（游标分页）
   readonly spaces = signal<Space[]>([]);
-  readonly spaceTotal = signal(0);
-  readonly spacePage = signal(1);
+  readonly spaceCursor = signal('');
   readonly spaceHasMore = signal(false);
   readonly spaceLoading = signal(true);
   readonly spaceKeyword = signal('');
 
   // 账号编辑
   readonly showEditor = signal(false);
-  readonly draft = signal<UserDraft>({ id: '', email: '', displayName: '', password: '', isAdmin: false });
+  readonly draft = signal<UserDraft>({
+    id: '',
+    email: '',
+    displayName: '',
+    password: '',
+    isAdmin: false,
+    allowEmail: true,
+  });
   readonly fieldErrors = signal<FieldErrors>({});
-
-  // 发布消息
-  readonly showMessage = signal(false);
-  readonly msgScope = signal<MessageScope>('GLOBAL');
-  readonly msgSpaceId = signal('');
-  readonly msgUserIds = signal<string[]>([]);
-  readonly msgTitle = signal('');
-  readonly msgBody = signal('');
-  readonly msgLink = signal('');
-  readonly msgErrors = signal<FieldErrors>({});
-  readonly directory = signal<UserDirectoryItem[]>([]);
-  readonly msgBusy = signal(false);
-
-  readonly msgScopeOptions: SelectOption[] = [
-    { value: 'GLOBAL', label: '全局（所有用户，默认）' },
-    { value: 'SPACE', label: '指定空间' },
-    { value: 'USER', label: '指定用户' },
-  ];
-
-  readonly msgSpaceOptions = computed<SelectOption[]>(() =>
-    this.spaces().map((space) => ({ value: space.id, label: space.name })),
-  );
 
   private userTimer?: ReturnType<typeof setTimeout>;
   private spaceTimer?: ReturnType<typeof setTimeout>;
@@ -92,26 +72,31 @@ export class AdminPage implements OnDestroy {
   // ---------- 账号 ----------
   loadUsers(reset = true): void {
     if (reset) {
-      this.userPage.set(1);
+      this.userCursor.set('');
       this.userLoading.set(true);
     }
-    this.api.listUsers({ page: this.userPage(), pageSize: 12, search: this.userKeyword().trim() }).subscribe({
-      next: (res) => {
-        this.users.set(reset ? res.items : [...this.users(), ...res.items]);
-        this.userTotal.set(res.total);
-        this.userHasMore.set(res.hasMore);
-        this.userLoading.set(false);
-      },
-      error: (err) => {
-        this.toast.error(apiError(err));
-        this.userLoading.set(false);
-      },
-    });
+    this.api
+      .listUsers({
+        pageSize: 12,
+        search: this.userKeyword().trim(),
+        cursor: reset ? undefined : this.userCursor(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.users.set(reset ? res.items : [...this.users(), ...res.items]);
+          this.userCursor.set(res.cursor);
+          this.userHasMore.set(res.hasMore);
+          this.userLoading.set(false);
+        },
+        error: (err) => {
+          this.toast.error(apiError(err));
+          this.userLoading.set(false);
+        },
+      });
   }
 
   loadMoreUsers(): void {
     if (!this.userHasMore()) return;
-    this.userPage.update((p) => p + 1);
     this.loadUsers(false);
   }
 
@@ -124,26 +109,31 @@ export class AdminPage implements OnDestroy {
   // ---------- 空间 ----------
   loadSpaces(reset = true): void {
     if (reset) {
-      this.spacePage.set(1);
+      this.spaceCursor.set('');
       this.spaceLoading.set(true);
     }
-    this.api.listSpaces({ page: this.spacePage(), pageSize: 12, search: this.spaceKeyword().trim() }).subscribe({
-      next: (res) => {
-        this.spaces.set(reset ? res.items : [...this.spaces(), ...res.items]);
-        this.spaceTotal.set(res.total);
-        this.spaceHasMore.set(res.hasMore);
-        this.spaceLoading.set(false);
-      },
-      error: (err) => {
-        this.toast.error(apiError(err));
-        this.spaceLoading.set(false);
-      },
-    });
+    this.api
+      .listSpaces({
+        pageSize: 12,
+        search: this.spaceKeyword().trim(),
+        cursor: reset ? undefined : this.spaceCursor(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.spaces.set(reset ? res.items : [...this.spaces(), ...res.items]);
+          this.spaceCursor.set(res.cursor);
+          this.spaceHasMore.set(res.hasMore);
+          this.spaceLoading.set(false);
+        },
+        error: (err) => {
+          this.toast.error(apiError(err));
+          this.spaceLoading.set(false);
+        },
+      });
   }
 
   loadMoreSpaces(): void {
     if (!this.spaceHasMore()) return;
-    this.spacePage.update((p) => p + 1);
     this.loadSpaces(false);
   }
 
@@ -166,22 +156,31 @@ export class AdminPage implements OnDestroy {
     this.fieldErrors.set({});
     this.draft.set(
       user
-        ? { id: user.id, email: user.email, displayName: user.displayName, password: '', isAdmin: user.isAdmin }
-        : { id: '', email: '', displayName: '', password: '', isAdmin: false },
+        ? {
+            id: user.id,
+            email: user.email,
+            displayName: user.displayName,
+            password: '',
+            isAdmin: user.isAdmin,
+            allowEmail: user.allowEmail !== false,
+          }
+        : { id: '', email: '', displayName: '', password: '', isAdmin: false, allowEmail: true },
     );
     this.showEditor.set(true);
   }
 
   saveUser(): void {
     const draft = this.draft();
+    const isEdit = !!draft.id;
     const errors = validate({
-      email: vEmail(draft.email),
+      // 后端 PATCH /admin/users/{id} 不支持修改邮箱，仅新建时校验
+      email: isEdit ? null : vEmail(draft.email),
       displayName: vRequired(draft.displayName, '昵称', 30),
-      password: vPassword(draft.password, !draft.id),
+      password: vPassword(draft.password, !isEdit),
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) return;
-    const request$ = draft.id
+    const request$ = isEdit
       ? this.api.updateUser(draft.id, this.buildPatch(draft))
       : this.api.createUser({
           email: draft.email.trim(),
@@ -191,7 +190,7 @@ export class AdminPage implements OnDestroy {
         });
     request$.subscribe({
       next: () => {
-        this.toast.success(draft.id ? '账号已更新' : '账号已创建');
+        this.toast.success(isEdit ? '账号已更新' : '账号已创建');
         this.showEditor.set(false);
         this.loadUsers(true);
       },
@@ -199,11 +198,11 @@ export class AdminPage implements OnDestroy {
     });
   }
 
+  /** 后端 ModifyUserModel 仅支持 displayName / password / allowEmail */
   private buildPatch(draft: UserDraft): AdminUserPatch {
     const patch: AdminUserPatch = {
-      email: draft.email,
-      displayName: draft.displayName,
-      isAdmin: draft.isAdmin,
+      displayName: draft.displayName.trim(),
+      allowEmail: draft.allowEmail,
     };
     if (draft.password) patch.password = draft.password;
     return patch;
@@ -229,60 +228,6 @@ export class AdminPage implements OnDestroy {
       },
       error: (err) => this.toast.error(apiError(err)),
     });
-  }
-
-  // ---------- 发布消息 ----------
-  openMessage(): void {
-    this.msgScope.set('GLOBAL');
-    this.msgSpaceId.set('');
-    this.msgUserIds.set([]);
-    this.msgTitle.set('');
-    this.msgBody.set('');
-    this.msgLink.set('');
-    this.msgErrors.set({});
-    this.showMessage.set(true);
-    this.api.listDirectory({ page: 1, pageSize: 200 }).subscribe({ next: (res) => this.directory.set(res.items), error: () => {} });
-    this.api.listSpaces({ page: 1, pageSize: 200 }).subscribe({ next: (res) => this.spaces.set(res.items), error: () => {} });
-  }
-
-  toggleMsgUser(id: string, checked: boolean): void {
-    this.msgUserIds.update((ids) => (checked ? [...ids, id] : ids.filter((item) => item !== id)));
-  }
-
-  sendMessage(): void {
-    const link = this.msgLink().trim();
-    const linkError = link && !/^(https?:\/\/|\/)/.test(link) ? '链接需以 / 或 http(s):// 开头' : vOptional(link, '跳转链接', 300);
-    const errors = validate({
-      title: vRequired(this.msgTitle(), '消息标题', 60),
-      body: vOptional(this.msgBody(), '消息内容', 500),
-      link: linkError,
-      spaceId: this.msgScope() === 'SPACE' ? vRequired(this.msgSpaceId(), '目标空间') : null,
-      userIds: this.msgScope() === 'USER' && !this.msgUserIds().length ? '请选择接收用户' : null,
-    });
-    this.msgErrors.set(errors);
-    if (hasErrors(errors)) return;
-    this.msgBusy.set(true);
-    this.messages
-      .create({
-        scope: this.msgScope(),
-        spaceId: this.msgScope() === 'SPACE' ? this.msgSpaceId() : undefined,
-        userIds: this.msgScope() === 'USER' ? this.msgUserIds() : this.msgScope() === 'SPACE' && this.msgUserIds().length ? this.msgUserIds() : undefined,
-        title: this.msgTitle().trim(),
-        body: this.msgBody().trim(),
-        link: link || undefined,
-      })
-      .subscribe({
-        next: () => {
-          this.msgBusy.set(false);
-          this.showMessage.set(false);
-          this.toast.success('消息已发布');
-          this.messages.refreshUnread();
-        },
-        error: (err) => {
-          this.msgBusy.set(false);
-          this.toast.error(apiError(err));
-        },
-      });
   }
 
   ngOnDestroy(): void {

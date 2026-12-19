@@ -2,7 +2,6 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, finalize, tap, throwError } from 'rxjs';
 import { ApiService } from './api.service';
-import { isTokenExpired } from './jwt.util';
 import { AuthResponse, LoginRequest, ProfilePatch, RegisterRequest, User } from './models';
 
 const TOKEN_KEY = 'fv_token';
@@ -30,31 +29,22 @@ export class AuthService {
   readonly token = this._token.asReadonly();
   readonly user = this._user.asReadonly();
 
-  /**
-   * 登录态判断：
-   * - access token 未过期 → 已登录；
-   * - access token 已过期但存在 refresh token → 仍视为已登录，由守卫/拦截器刷新；
-   * - 两者都没有 → 未登录。
-   */
-  readonly isLoggedIn = computed(() => {
-    const token = this._token();
-    if (token && !isTokenExpired(token)) return true;
-    return !!this._refreshToken();
-  });
+  /** 登录态判断：前端不保存 token 过期时间，只判断本地是否持有令牌；失效由后端 401 触发刷新/重登 */
+  readonly isLoggedIn = computed(() => !!this._token() || !!this._refreshToken());
 
-  hasValidAccessToken(): boolean {
-    const token = this._token();
-    return !!token && !isTokenExpired(token);
+  hasAccessToken(): boolean {
+    return !!this._token();
   }
 
   login(body: LoginRequest): Observable<AuthResponse> {
     return this.api.login(body).pipe(tap((res) => this.setSession(res)));
   }
 
-  sendCode(email: string) {
+  sendCode(email: string): Observable<void> {
     return this.api.sendCode(email);
   }
 
+  /** 注册成功后后端不返回令牌，ApiService 会紧接着调用登录接口并返回 AuthResponse */
   register(body: RegisterRequest): Observable<AuthResponse> {
     return this.api.register(body).pipe(tap((res) => this.setSession(res)));
   }
@@ -69,35 +59,10 @@ export class AuthService {
   }
 
   /**
-   * 有可用 access token 返回 true；
-   * 过期但有 refresh token 时调用刷新接口，成功返回 true，失败返回 false。
+   * 刷新令牌：前端不保存/不判断过期时间。
+   * 业务接口返回 401 时由拦截器调用本方法（请求会带上当前 Authorization 与 refresh token）；
+   * 刷新失败（含 401）→ 清空会话并交由拦截器跳转登录页。
    */
-  ensureFreshToken(): Observable<boolean> {
-    if (this.hasValidAccessToken()) return new Observable<boolean>((sub) => {
-      sub.next(true);
-      sub.complete();
-    });
-    if (!this._refreshToken()) {
-      return new Observable<boolean>((sub) => {
-        sub.next(false);
-        sub.complete();
-      });
-    }
-    return new Observable<boolean>((sub) => {
-      this.refresh().subscribe({
-        next: () => {
-          sub.next(true);
-          sub.complete();
-        },
-        error: () => {
-          sub.next(false);
-          sub.complete();
-        },
-      });
-    });
-  }
-
-  /** 使用 refresh token 换取新的 access token；失败会清空会话 */
   refresh(): Observable<AuthResponse> {
     if (this.refreshInFlight) return this.refreshInFlight;
     const refreshToken = this._refreshToken();
@@ -109,7 +74,6 @@ export class AuthService {
       finalize(() => {
         this.refreshInFlight = null;
       }),
-      // 刷新失败：说明 refresh token 也已失效，必须重新登录
       tap({
         error: () => this.clearSession(),
       }),
@@ -118,10 +82,9 @@ export class AuthService {
   }
 
   logout(): void {
-    const refreshToken = this._refreshToken();
-    if (refreshToken) {
-      // 通知后端删除 Redis 中的 refresh token；失败不影响本地登出
-      this.api.logout(refreshToken).subscribe({ error: () => undefined });
+    // 通知后端注销当前会话（后端通过 Authorization 中的令牌识别用户并吊销 refresh token）
+    if (this._token()) {
+      this.api.logout().subscribe({ error: () => undefined });
     }
     this.clearSession();
     void this.router.navigate(['/login']);
@@ -163,7 +126,7 @@ export class AuthService {
     localStorage.setItem(USER_KEY, JSON.stringify(res.user));
     this._token.set(res.token);
     this._user.set(res.user);
-    // 刷新接口可能轮换 refresh token；未返回时保留原值
+    // 刷新接口会轮换 refresh token；未返回时保留原值
     if (res.refreshToken) {
       localStorage.setItem(REFRESH_KEY, res.refreshToken);
       this._refreshToken.set(res.refreshToken);

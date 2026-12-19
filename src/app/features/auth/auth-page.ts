@@ -1,7 +1,6 @@
 import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { environment } from '../../../environments/environment';
 import { apiError } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ToastService } from '../../core/toast.service';
@@ -21,13 +20,11 @@ export class AuthPage implements OnDestroy {
   private toast = inject(ToastService);
 
   readonly isRegister = this.route.snapshot.data['mode'] === 'register';
-  readonly demoMode = environment.useMock;
   readonly busy = signal(false);
   readonly error = signal('');
   readonly fieldErrors = signal<FieldErrors>({});
   readonly sending = signal(false);
   readonly countdown = signal(0);
-  readonly devCode = signal('');
   readonly remember = signal(false);
   private timer?: ReturnType<typeof setInterval>;
 
@@ -73,10 +70,9 @@ export class AuthPage implements OnDestroy {
     }
     this.sending.set(true);
     this.auth.sendCode(email.trim()).subscribe({
-      next: (res) => {
+      next: () => {
         this.sending.set(false);
         this.toast.success('验证码已发送，请查收邮件');
-        if (res.devCode) this.devCode.set(res.devCode);
         this.startCountdown();
       },
       error: (err) => {
@@ -121,7 +117,7 @@ export class AuthPage implements OnDestroy {
           if (this.remember()) this.auth.saveRemembered(payload.email, password);
           else this.auth.clearRemembered();
         }
-        this.toast.success(this.isRegister ? '注册成功，欢迎！' : '登录成功');
+        this.toast.success(this.isRegister ? '注册成功，已自动登录' : '登录成功');
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '/spaces';
         void this.router.navigateByUrl(returnUrl);
       },

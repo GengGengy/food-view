@@ -1,9 +1,9 @@
-// 前后端共享的数据模型定义。后端返回结构请与此处保持一致（camelCase）。
+// 前后端共享的数据模型定义。后端返回结构统一在 ApiService 中映射为以下 camelCase 模型。
 export type Role = 'OWNER' | 'MEMBER';
 export type VoteSource = 'SELECT' | 'WHEEL';
 export type IngredientKind = 'FOOD' | 'SEASONING';
 
-/** 通用分页响应：所有列表接口都返回该结构，支持后端分页 + 搜索 */
+/** 通用分页结构（规划中的列表接口使用；当前已实现的空间/用户列表使用 CursorPage） */
 export interface Paged<T> {
   items: T[];
   total: number;
@@ -19,6 +19,20 @@ export interface PageQuery {
   search?: string;
 }
 
+/** 游标分页查询：food-server 当前已实现的列表接口（空间、用户）均使用该方式 */
+export interface CursorQuery {
+  pageSize?: number;
+  search?: string;
+  cursor?: string;
+}
+
+/** 游标分页响应（由后端 { data, cursor } 映射而来） */
+export interface CursorPage<T> {
+  items: T[];
+  cursor: string;
+  hasMore: boolean;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -27,6 +41,7 @@ export interface User {
   isAdmin: boolean;
   /** 是否允许接收邮件通知（关闭后仍会收到站内消息） */
   allowEmail: boolean;
+  deletedAt?: string | null;
 }
 
 /** 全局用户目录条目（用于共享成员选择，仅暴露名称/邮箱） */
@@ -38,9 +53,9 @@ export interface UserDirectoryItem {
 }
 
 export interface AuthResponse {
-  /** 访问令牌（短期，放在 Authorization: Bearer 中使用） */
+  /** 访问令牌（放在 Authorization: Bearer 中使用） */
   token: string;
-  /** 刷新令牌（长期，仅用于 /auth/refresh；后端只存 Redis） */
+  /** 刷新令牌（后端签发并存储在 Redis） */
   refreshToken?: string;
   user: User;
 }
@@ -77,8 +92,6 @@ export interface WheelConfig {
 export interface CreateSpaceRequest {
   name: string;
   description: string;
-  /** 可选：从该空间复制分类、食材库、菜谱、菜品和成员 */
-  copyFromSpaceId?: string;
 }
 
 export interface UpdateSpaceRequest {
@@ -86,11 +99,11 @@ export interface UpdateSpaceRequest {
   description?: string;
 }
 
+/** 管理员修改用户：后端 ModifyUserModel 仅支持 password / displayName / allowEmail，邮箱与 isAdmin 不可改 */
 export interface AdminUserPatch {
-  email?: string;
   displayName?: string;
   password?: string;
-  isAdmin?: boolean;
+  allowEmail?: boolean;
 }
 
 export interface Space {
@@ -107,7 +120,7 @@ export interface Space {
   canView: boolean;
   canManage: boolean;
   memberCount: number;
-  /** 管理员以超级权限查看时为 true */
+  /** 系统管理员查看他人空间时为 true */
   isAdminView: boolean;
   /** 软删除时间；null/undefined 表示正常空间 */
   deletedAt?: string | null;

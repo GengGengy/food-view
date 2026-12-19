@@ -151,7 +151,7 @@ export class MembersPage implements OnDestroy {
       this.dirPage.set(1);
       this.dirLoading.set(true);
     }
-    this.api.listDirectory({ page: this.dirPage(), pageSize: 10, search: keyword }).subscribe({
+    this.api.listDirectory({ pageSize: 10, search: keyword }).subscribe({
       next: (res) => {
         const taken = new Set(this.members().map((m) => m.userId));
         const picked = new Set(this.pickedIds());

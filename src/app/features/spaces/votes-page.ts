@@ -214,9 +214,7 @@ export class VotesPage implements OnDestroy {
 
   /** 邀请链接与消息一致：/spaces/:spaceId/votes/:voteId，纯路径参数，无 token */
   inviteLink(vote: Vote): string {
-    const base = environment.useMock
-      ? window.location.origin
-      : environment.frontendBaseUrl.replace(/\/$/, '');
+    const base = environment.frontendBaseUrl.replace(/\/$/, '');
     return `${base}/spaces/${vote.spaceId}/votes/${vote.id}`;
   }
 
