@@ -19,7 +19,7 @@
       <div class="field">
         <label for="email">邮箱<span class="req">*</span></label>
         <div style="display: flex; gap: 8px">
-          <input id="email" type="email" formControlName="email" placeholder="you@example.com" autocomplete="email" [class.invalid]="fieldErrors()['email']" (input)="clearError('email')" />
+          <input id="email" type="email" formControlName="email" placeholder="you@example.com" [autocomplete]="isRegister ? 'off' : 'email'" [class.invalid]="fieldErrors()['email']" (input)="clearError('email')" />
           @if (isRegister) {
             <button type="button" class="btn" (click)="sendCode()" [disabled]="sending() || countdown() > 0" style="white-space: nowrap">
               {{ sending() ? '发送中…' : (countdown() > 0 ? countdown() + 's 后重发' : '发送验证码') }}

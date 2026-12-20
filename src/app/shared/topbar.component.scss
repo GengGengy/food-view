@@ -52,6 +52,8 @@
   display: grid; place-items: center; line-height: 1; box-shadow: 0 0 0 2px var(--surface);
 }
 .admin-badge { flex-shrink: 0; }
+.admin-link { color: var(--blue); border-color: #cfe0f3; background: var(--blue-soft); }
+.admin-link:hover { background: #dceafa; border-color: #b8d3ee; box-shadow: 0 6px 16px rgba(43, 108, 176, .15); }
 
 @media (max-width: 720px) {
   .nav-text { display: none; }

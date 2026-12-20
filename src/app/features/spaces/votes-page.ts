@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { apiError, ApiService } from '../../core/api.service';
 import { Category, Dish, SpaceMember, Vote, VoteResult } from '../../core/models';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vInt, vNonEmpty, vOptional, vRequired } from '../../core/validation';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -19,6 +20,7 @@ import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive'
 export class VotesPage implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private confirmDialog = inject(ConfirmService);
   private route = inject(ActivatedRoute);
   readonly ctx = inject(SpaceContext);
 
@@ -76,7 +78,7 @@ export class VotesPage implements OnDestroy {
     const id = this.ctx.spaceId();
     this.api.listCategories(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.categories.set(res.items), error: () => {} });
     this.api.listDishes(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.dishes.set(res.items), error: () => {} });
-    this.api.listMembers(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.members.set(res.items), error: () => {} });
+    this.api.listMembers(id, { pageSize: 200 }).subscribe({ next: (res) => this.members.set(res.items), error: () => {} });
   }
 
   load(reset = true): void {
@@ -130,8 +132,12 @@ export class VotesPage implements OnDestroy {
     this.memberIds.update((ids) => (checked ? [...ids, id] : ids.filter((item) => item !== id)));
   }
 
+  memberKey(member: SpaceMember): string {
+    return member.userId ?? '';
+  }
+
   selectAllMembers(): void {
-    this.memberIds.set(this.members().map((m) => m.userId));
+    this.memberIds.set(this.members().map((m) => this.memberKey(m)).filter((id) => !!id));
   }
 
   categoryName(id: string): string {
@@ -201,8 +207,14 @@ export class VotesPage implements OnDestroy {
       });
   }
 
-  close(vote: Vote): void {
-    if (!window.confirm(`确定结束投票「${vote.title}」吗？`)) return;
+  async close(vote: Vote): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '结束投票',
+      message: `确定结束投票「${vote.title}」吗？`,
+      confirmText: '结束投票',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.closeVote(vote.id).subscribe({
       next: () => {
         this.toast.success('投票已结束');

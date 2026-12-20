@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { apiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Space } from '../../core/models';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vOptional, vRequired } from '../../core/validation';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -20,6 +21,7 @@ export class SpacesPage implements OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
   private toast = inject(ToastService);
+  private confirmDialog = inject(ConfirmService);
   private fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
 
@@ -165,13 +167,19 @@ export class SpacesPage implements OnDestroy {
     return space.myRole === 'OWNER';
   }
 
-  remove(space: Space, event: Event): void {
+  async remove(space: Space, event: Event): Promise<void> {
     event.stopPropagation();
     if (!this.canEdit(space)) {
       this.toast.error('没有权限删除该空间');
       return;
     }
-    if (!window.confirm(`确定删除空间「${space.name}」吗？删除后可在「我的 → 废弃空间」恢复。`)) return;
+    const ok = await this.confirmDialog.confirm({
+      title: '删除空间',
+      message: `确定删除空间「${space.name}」吗？删除后可在「我的 → 废弃空间」恢复。`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteSpace(space.id).subscribe({
       next: () => {
         this.toast.success('空间已移入废弃空间，可随时恢复');

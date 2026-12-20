@@ -120,8 +120,8 @@
         </div>
         <div class="check-grid">
           @for (member of visibleMembers(); track member.id) {
-            <label class="check-card" [class.checked]="memberIds().includes(member.userId)">
-              <input type="checkbox" [checked]="memberIds().includes(member.userId)" (change)="toggleMember(member.userId, $any($event.target).checked); clearError('memberIds')" />
+            <label class="check-card" [class.checked]="memberKey(member) && memberIds().includes(memberKey(member))">
+              <input type="checkbox" [disabled]="!memberKey(member)" [checked]="memberKey(member) && memberIds().includes(memberKey(member))" (change)="toggleMember(memberKey(member), $any($event.target).checked); clearError('memberIds')" />
               <span>{{ member.displayName || member.email }} <span class="muted small">（{{ member.email }}）</span></span>
             </label>
           } @empty { <span class="muted small">空间暂无可参与成员</span> }

@@ -69,14 +69,14 @@ export class TrashPage implements OnDestroy {
     this.searchTimer = setTimeout(() => this.load(true), 500);
   }
 
-  /** 只有创建人或系统管理员可以恢复；共享成员只读 */
+  /** 只有空间管理员（OWNER）或系统管理员可以恢复；共享成员只读 */
   canRestore(space: Space): boolean {
     return space.myRole === 'OWNER' || !!space.isAdminView;
   }
 
   restore(space: Space): void {
     if (!this.canRestore(space)) {
-      this.toast.error('只有空间创建人或系统管理员可以恢复');
+      this.toast.error('只有空间管理员或系统管理员可以恢复');
       return;
     }
     this.api.restoreSpace(space.id).subscribe({

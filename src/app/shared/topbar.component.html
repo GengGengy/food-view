@@ -19,7 +19,11 @@
     @if (auth.user()?.isAdmin) {
       <span class="badge blue admin-badge">系统管理员</span>
       @if (showAdminLink()) {
-        <a routerLink="/admin" class="nav-btn">
+        <a routerLink="/admin" class="nav-btn admin-link" title="管理后台" aria-label="管理后台">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"></path>
+            <path d="M9.5 12l1.8 1.8 3.4-3.6"></path>
+          </svg>
           <span class="nav-text">管理后台</span>
         </a>
       }

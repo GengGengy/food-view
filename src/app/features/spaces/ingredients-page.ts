@@ -1,6 +1,7 @@
 import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { apiError, ApiService } from '../../core/api.service';
 import { IngredientItem, IngredientKind, Unit } from '../../core/models';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vRequired } from '../../core/validation';
 import { SpaceContext } from '../space-context.service';
@@ -24,6 +25,7 @@ import { SelectComponent, SelectOption } from '../../shared/select.component';
 export class IngredientsPage implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private confirmDialog = inject(ConfirmService);
   readonly ctx = inject(SpaceContext);
 
   readonly items = signal<IngredientItem[]>([]);
@@ -165,8 +167,14 @@ export class IngredientsPage implements OnDestroy {
     });
   }
 
-  remove(item: IngredientItem): void {
-    if (!window.confirm(`删除「${item.name}」？菜谱中引用它的明细也会移除。`)) return;
+  async remove(item: IngredientItem): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '删除食材',
+      message: `删除「${item.name}」？菜谱中引用它的明细也会移除。`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteIngredient(item.id).subscribe({
       next: () => {
         this.toast.success('已删除');
@@ -194,8 +202,14 @@ export class IngredientsPage implements OnDestroy {
     });
   }
 
-  removeUnit(unit: Unit): void {
-    if (!window.confirm(`删除单位「${unit.name}」？`)) return;
+  async removeUnit(unit: Unit): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '删除单位',
+      message: `删除单位「${unit.name}」？`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteUnit(unit.id).subscribe({
       next: () => {
         this.toast.success('单位已删除');

@@ -1,6 +1,7 @@
 import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { apiError, ApiService } from '../../core/api.service';
 import { Category, Dish, DishInput, IngredientItem, RecipeInput, Unit } from '../../core/models';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vInt, vNumber, vOptional, vRequired } from '../../core/validation';
 import { SpaceContext } from '../space-context.service';
@@ -42,6 +43,7 @@ import { SelectComponent, SelectOption } from '../../shared/select.component';
 export class DishesPage implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private confirmDialog = inject(ConfirmService);
   readonly ctx = inject(SpaceContext);
 
   readonly categories = signal<Category[]>([]);
@@ -203,8 +205,14 @@ export class DishesPage implements OnDestroy {
     });
   }
 
-  deleteCategory(category: Category): void {
-    if (!window.confirm(`删除分类「${category.name}」会同时删除其中的菜品与菜谱，确定继续吗？`)) return;
+  async deleteCategory(category: Category): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '删除分类',
+      message: `删除分类「${category.name}」会同时删除其中的菜品与菜谱，确定继续吗？`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteCategory(category.id).subscribe({
       next: () => {
         this.toast.success('分类已删除');
@@ -366,8 +374,14 @@ export class DishesPage implements OnDestroy {
     });
   }
 
-  deleteDish(dish: Dish): void {
-    if (!window.confirm(`确定删除「${dish.name}」吗？其菜谱也会一并删除。`)) return;
+  async deleteDish(dish: Dish): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '删除菜品',
+      message: `确定删除「${dish.name}」吗？其菜谱也会一并删除。`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteDish(dish.id).subscribe({
       next: () => {
         this.toast.success('菜品已删除');

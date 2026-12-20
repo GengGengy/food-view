@@ -110,6 +110,7 @@ export interface Space {
   id: string;
   name: string;
   description: string;
+  /** 创建人信息来自空间接口的 creatorId / creatorName / creatorEmail，与 OWNER 角色（可管理空间）无关 */
   ownerId: string;
   ownerName: string;
   ownerEmail: string;
@@ -127,19 +128,22 @@ export interface Space {
 }
 
 export interface SpaceMember {
+  /** 后端字段 spaceMemberId，ApiService 统一映射为 id 便于页面使用 */
   id: string;
-  spaceId: string;
+  spaceMemberId: string;
+  /** 成员的用户 id，用于与空间 creatorId 比对创建人、过滤已加入用户 */
   userId: string;
   email: string;
   displayName: string;
   role: Role;
-  /** 空间内成员默认都可浏览；canView 固定为 true，保留字段以兼容旧数据 */
-  canView: boolean;
-  /** 是否可配置空间内容 */
+  /** 后端由 role === OWNER 推导；设置为 true 会把成员提升为 OWNER */
   canManage: boolean;
-  /** 空间内备注，默认展示，仅共享成员页可修改 */
+  /** 当前登录用户对该成员设置的备注 */
   note: string;
-  createdAt: string;
+  /** 以下字段后端 SpaceMemberResponse 不返回，保留可选只为兼容未启用的旧页面 */
+  spaceId?: string;
+  canView?: boolean;
+  createdAt?: string;
 }
 
 export interface Category {

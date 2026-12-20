@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { apiError, ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AdminUserPatch, Space, User } from '../../core/models';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vEmail, vPassword, vRequired } from '../../core/validation';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -28,6 +29,7 @@ export class AdminPage implements OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
   private toast = inject(ToastService);
+  private confirmDialog = inject(ConfirmService);
   readonly auth = inject(AuthService);
 
   // 账号（游标分页）
@@ -35,6 +37,7 @@ export class AdminPage implements OnDestroy {
   readonly userCursor = signal('');
   readonly userHasMore = signal(false);
   readonly userLoading = signal(true);
+  readonly userLoadingMore = signal(false);
   readonly userKeyword = signal('');
 
   // 空间（游标分页）
@@ -42,6 +45,7 @@ export class AdminPage implements OnDestroy {
   readonly spaceCursor = signal('');
   readonly spaceHasMore = signal(false);
   readonly spaceLoading = signal(true);
+  readonly spaceLoadingMore = signal(false);
   readonly spaceKeyword = signal('');
 
   // 账号编辑
@@ -74,6 +78,9 @@ export class AdminPage implements OnDestroy {
     if (reset) {
       this.userCursor.set('');
       this.userLoading.set(true);
+      this.userLoadingMore.set(false);
+    } else {
+      this.userLoadingMore.set(true);
     }
     this.api
       .listUsers({
@@ -87,16 +94,18 @@ export class AdminPage implements OnDestroy {
           this.userCursor.set(res.cursor);
           this.userHasMore.set(res.hasMore);
           this.userLoading.set(false);
+          this.userLoadingMore.set(false);
         },
         error: (err) => {
           this.toast.error(apiError(err));
           this.userLoading.set(false);
+          this.userLoadingMore.set(false);
         },
       });
   }
 
   loadMoreUsers(): void {
-    if (!this.userHasMore()) return;
+    if (!this.userHasMore() || this.userLoading() || this.userLoadingMore()) return;
     this.loadUsers(false);
   }
 
@@ -111,6 +120,9 @@ export class AdminPage implements OnDestroy {
     if (reset) {
       this.spaceCursor.set('');
       this.spaceLoading.set(true);
+      this.spaceLoadingMore.set(false);
+    } else {
+      this.spaceLoadingMore.set(true);
     }
     this.api
       .listSpaces({
@@ -124,16 +136,18 @@ export class AdminPage implements OnDestroy {
           this.spaceCursor.set(res.cursor);
           this.spaceHasMore.set(res.hasMore);
           this.spaceLoading.set(false);
+          this.spaceLoadingMore.set(false);
         },
         error: (err) => {
           this.toast.error(apiError(err));
           this.spaceLoading.set(false);
+          this.spaceLoadingMore.set(false);
         },
       });
   }
 
   loadMoreSpaces(): void {
-    if (!this.spaceHasMore()) return;
+    if (!this.spaceHasMore() || this.spaceLoading() || this.spaceLoadingMore()) return;
     this.loadSpaces(false);
   }
 
@@ -208,23 +222,52 @@ export class AdminPage implements OnDestroy {
     return patch;
   }
 
-  removeUser(user: User): void {
-    if (!window.confirm(`确定删除账号「${user.email}」吗？该用户的共享成员关系也会移除。`)) return;
+  async removeUser(user: User): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '停用账号',
+      message: `确定停用账号「${user.email}」吗？停用后该用户将无法登录，其共享成员关系也会移除。`,
+      confirmText: '停用',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteUser(user.id).subscribe({
       next: () => {
-        this.toast.success('账号已删除');
+        this.toast.success('账号已停用');
         this.loadUsers(true);
       },
       error: (err) => this.toast.error(apiError(err)),
     });
   }
 
-  removeSpace(space: Space): void {
-    if (!window.confirm(`确定将空间「${space.name}」移入废弃空间吗？可在废弃空间恢复。`)) return;
+  async restoreUser(user: User): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '恢复账号',
+      message: `确定恢复账号「${user.email}」吗？`,
+      confirmText: '恢复',
+      danger: false,
+    });
+    if (!ok) return;
+    this.api.restoreUser(user.id).subscribe({
+      next: () => {
+        this.toast.success('账号已恢复');
+        this.loadUsers(true);
+      },
+      error: (err) => this.toast.error(apiError(err)),
+    });
+  }
+
+  async removeSpace(space: Space): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '删除空间',
+      message: `确定将空间「${space.name}」移入废弃空间吗？可在废弃空间恢复。`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.deleteSpace(space.id).subscribe({
       next: () => {
         this.toast.success('空间已移入废弃空间');
-        this.loadSpaces(true);
+        this.spaces.update((items) => items.filter((item) => item.id !== space.id));
       },
       error: (err) => this.toast.error(apiError(err)),
     });

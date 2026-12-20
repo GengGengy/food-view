@@ -56,8 +56,7 @@ export const routes: Routes = [
       },
       {
         path: 'members',
-        loadComponent: () => import('./features/spaces/space-placeholder-page').then((m) => m.SpacePlaceholderPage),
-        data: { title: '共享成员' },
+        loadComponent: () => import('./features/spaces/members-page').then((m) => m.MembersPage),
       },
     ],
   },

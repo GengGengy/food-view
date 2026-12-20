@@ -7,7 +7,7 @@
     <div class="space-meta">
       <div class="btn-row">
         @if (space.isAdminView) { <span class="badge blue">系统管理员视图</span> }
-        <span class="badge orange">{{ space.myRole === 'OWNER' ? '创建者' : '共享成员' }}</span>
+        <span class="badge orange">{{ space.myRole === 'OWNER' ? '管理员' : '共享成员' }}</span>
         @if (space.canManage) {
           <span class="badge green">可配置内容</span>
         } @else {

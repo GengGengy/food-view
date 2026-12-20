@@ -9,7 +9,8 @@
 .member-row:hover { border-color: #e9cdbb; box-shadow: 0 6px 18px rgba(60, 45, 30, .07); }
 .member-main { flex: 1 1 220px; min-width: 0; }
 .member-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.member-line b { font-size: 15px; }
+.member-line b { font-size: 15px; overflow-wrap: anywhere; }
+.member-alias { font-weight: 500; color: var(--muted); }
 .member-email { color: var(--muted); font-size: 12px; margin-top: 3px; word-break: break-all; }
 .member-note { color: #6b6259; font-size: 12px; margin-top: 4px; font-style: italic; }
 .member-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }

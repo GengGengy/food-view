@@ -52,6 +52,7 @@ import {
  *   POST   /admin/users {email,password,displayName,isAdmin} -> UserResponse（仅管理员）
  *   PATCH  /admin/users/{id} {password?,displayName?,allowEmail?} -> UserResponse（仅管理员）
  *   DELETE /admin/users/{id} -> UserResponse（仅管理员，软删除）
+ *   POST   /admin/users/{id}/restore -> UserResponse（仅管理员，恢复已删除账号）
  *
  * 【空间】（游标分页，返回 { data, cursor }）
  *   GET    /spaces?pageSize&search&cursor -> {data: SpaceResponse[], cursor}
@@ -64,8 +65,17 @@ import {
  *   SpaceResponse: {spaceId,name,description,creatorId,creatorName,creatorEmail,myRole,canManage,memberCount,createdAt,updateAt,deletedAt}
  *   前端在 ApiService 内统一映射为 Space（id/ownerId/ownerName/ownerEmail/updatedAt/isAdminView）。
  *
+ * 【空间成员】
+ *   GET    /spaces/{spaceId}/members?pageSize&search&cursor -> {data: SpaceMemberResponse[], cursor}
+ *   POST   /spaces/{spaceId}/members {userId} -> SpaceMemberResponse（仅 OWNER）
+ *   PATCH  /spaces/{spaceId}/members/{memberId}/note {note} -> SpaceMemberResponse（空间成员均可）
+ *   PATCH  /spaces/{spaceId}/members/{memberId}/permission {canManage} -> SpaceMemberResponse（仅 OWNER）
+ *   DELETE /spaces/{spaceId}/members/{memberId} -> SpaceMemberResponse（仅 OWNER）
+ *   SpaceMemberResponse: {spaceMemberId,email,displayName,role,canManage,note}
+ *   canManage 由后端按 role===OWNER 计算；传 true 会把成员提升为 OWNER。
+ *
  * 【尚未实现的后端模块（当前页面展示占位提示，以下方法仅保留给后续接入）】
- *   成员、分类、食材、单位、菜品/菜谱、转盘、投票、历史、站内消息。
+ *   分类、食材、单位、菜品/菜谱、转盘、投票、历史、站内消息。
  * ======================================================================
  */
 
@@ -96,7 +106,7 @@ interface BackendSpace {
   canManage?: boolean;
   memberCount?: number;
   createdAt: string;
-  updateAt: string;
+  updatedAt: string;
   deletedAt?: string | null;
 }
 
@@ -105,6 +115,16 @@ interface BackendDirectoryItem {
   email: string;
   displayName: string;
   createdAt: string;
+}
+
+interface BackendSpaceMember {
+  spaceMemberId: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  role: string;
+  canManage: boolean;
+  note?: string | null;
 }
 
 interface BackendCursorPage<T> {
@@ -155,13 +175,27 @@ function mapSpace(space: BackendSpace): Space {
     ownerName: space.creatorName ?? '',
     ownerEmail: space.creatorEmail ?? '',
     createdAt: space.createdAt,
-    updatedAt: space.updateAt,
+    updatedAt: space.updatedAt,
     myRole: isOwner ? 'OWNER' : 'MEMBER',
     canView: true,
     canManage: !!space.canManage || isOwner,
     memberCount: space.memberCount ?? 0,
     isAdminView: !!me?.isAdmin && space.creatorId !== me.id,
     deletedAt: space.deletedAt ?? null,
+  };
+}
+
+function mapSpaceMember(member: BackendSpaceMember): SpaceMember {
+  const role = member.role === 'OWNER' ? 'OWNER' : 'MEMBER';
+  return {
+    id: member.spaceMemberId,
+    spaceMemberId: member.spaceMemberId,
+    userId: member.userId,
+    email: member.email ?? '',
+    displayName: member.displayName ?? '',
+    role,
+    canManage: member.canManage ?? role === 'OWNER',
+    note: member.note ?? '',
   };
 }
 
@@ -264,6 +298,10 @@ export class ApiService {
     return this.http.delete<void>(`${this.base}/admin/users/${userId}`);
   }
 
+  restoreUser(userId: string): Observable<User> {
+    return this.http.post<BackendUser>(`${this.base}/admin/users/${userId}/restore`, {}).pipe(map(mapUser));
+  }
+
   // ---------------- 全局单位表（后端未实现，保留接口） ----------------
   listUnits(query: PageQuery = {}): Observable<Paged<Unit>> {
     return this.http.get<Paged<Unit>>(`${this.base}/units`, { params: this.params(query) });
@@ -306,24 +344,40 @@ export class ApiService {
     return this.http.post<BackendSpace>(`${this.base}/spaces/${spaceId}/restore`, {}).pipe(map(mapSpace));
   }
 
-  // ---------------- 以下模块后端尚未实现，保留真实 HTTP 调用供后续接入 ----------------
-  // 共享成员
-  listMembers(spaceId: string, query: PageQuery = {}): Observable<Paged<SpaceMember>> {
-    return this.http.get<Paged<SpaceMember>>(`${this.base}/spaces/${spaceId}/members`, { params: this.params(query) });
+  // ---------------- 共享成员 ----------------
+  listMembers(spaceId: string, query: CursorQuery = {}): Observable<CursorPage<SpaceMember>> {
+    return this.cursorPage<BackendSpaceMember, SpaceMember>(
+      `${this.base}/spaces/${spaceId}/members`,
+      query,
+      mapSpaceMember,
+    );
   }
 
   addMember(spaceId: string, targetUserId: string): Observable<SpaceMember> {
-    return this.http.post<SpaceMember>(`${this.base}/spaces/${spaceId}/members`, { userId: targetUserId });
+    return this.http
+      .post<BackendSpaceMember>(`${this.base}/spaces/${spaceId}/members`, { userId: targetUserId })
+      .pipe(map(mapSpaceMember));
   }
 
-  updateMember(spaceId: string, memberId: string, canManage: boolean, note: string): Observable<SpaceMember> {
-    return this.http.patch<SpaceMember>(`${this.base}/spaces/${spaceId}/members/${memberId}`, { canManage, note });
+  updateMemberNote(spaceId: string, memberId: string, note: string): Observable<SpaceMember> {
+    return this.http
+      .patch<BackendSpaceMember>(`${this.base}/spaces/${spaceId}/members/${memberId}/note`, { note })
+      .pipe(map(mapSpaceMember));
   }
 
-  removeMember(spaceId: string, memberId: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/spaces/${spaceId}/members/${memberId}`);
+  updateMemberPermission(spaceId: string, memberId: string, canManage: boolean): Observable<SpaceMember> {
+    return this.http
+      .patch<BackendSpaceMember>(`${this.base}/spaces/${spaceId}/members/${memberId}/permission`, { canManage })
+      .pipe(map(mapSpaceMember));
   }
 
+  removeMember(spaceId: string, memberId: string): Observable<SpaceMember> {
+    return this.http
+      .delete<BackendSpaceMember>(`${this.base}/spaces/${spaceId}/members/${memberId}`)
+      .pipe(map(mapSpaceMember));
+  }
+
+  // ---------------- 以下模块后端尚未实现，保留真实 HTTP 调用供后续接入 ----------------
   // 分类
   listCategories(spaceId: string, query: PageQuery = {}): Observable<Paged<Category>> {
     return this.http.get<Paged<Category>>(`${this.base}/spaces/${spaceId}/categories`, { params: this.params(query) });

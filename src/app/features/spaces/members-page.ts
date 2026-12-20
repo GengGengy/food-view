@@ -9,7 +9,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { apiError, ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { SpaceMember, UserDirectoryItem } from '../../core/models';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { FieldErrors, hasErrors, validate, vOptional } from '../../core/validation';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -25,11 +27,12 @@ import { SpaceContext } from '../space-context.service';
 export class MembersPage implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private confirmDialog = inject(ConfirmService);
+  readonly auth = inject(AuthService);
   readonly ctx = inject(SpaceContext);
 
   readonly members = signal<SpaceMember[]>([]);
-  readonly total = signal(0);
-  readonly page = signal(1);
+  readonly memberCursor = signal('');
   readonly hasMore = signal(false);
   readonly loading = signal(true);
   readonly loadingMore = signal(false);
@@ -38,7 +41,7 @@ export class MembersPage implements OnDestroy {
   // 添加成员（多选下拉）
   readonly showAdd = signal(false);
   readonly directory = signal<UserDirectoryItem[]>([]);
-  readonly dirPage = signal(1);
+  readonly dirCursor = signal('');
   readonly dirHasMore = signal(false);
   readonly dirLoading = signal(false);
   readonly dirKeyword = signal('');
@@ -48,9 +51,12 @@ export class MembersPage implements OnDestroy {
   readonly fieldErrors = signal<FieldErrors>({});
   private readonly combo = viewChild<ElementRef<HTMLElement>>('combo');
 
-  // 编辑成员
-  readonly editing = signal<SpaceMember | null>(null);
+  // 编辑别名（空间内成员均可，不能给自己设置）
+  readonly editingNote = signal<SpaceMember | null>(null);
   readonly editNote = signal('');
+
+  // 编辑权限（仅管理员）
+  readonly editingPermission = signal<SpaceMember | null>(null);
   readonly editCanManage = signal(false);
 
   readonly pickedIds = computed(() => this.pickedUsers().map((u) => u.id));
@@ -73,30 +79,35 @@ export class MembersPage implements OnDestroy {
 
   load(reset = true): void {
     if (reset) {
-      this.page.set(1);
+      this.memberCursor.set('');
       this.loading.set(true);
     } else {
       this.loadingMore.set(true);
     }
-    this.api.listMembers(this.ctx.spaceId(), { page: this.page(), pageSize: 10, search: this.keyword().trim() }).subscribe({
-      next: (res) => {
-        this.members.set(reset ? res.items : [...this.members(), ...res.items]);
-        this.total.set(res.total);
-        this.hasMore.set(res.hasMore);
-        this.loading.set(false);
-        this.loadingMore.set(false);
-      },
-      error: (err) => {
-        this.toast.error(apiError(err));
-        this.loading.set(false);
-        this.loadingMore.set(false);
-      },
-    });
+    this.api
+      .listMembers(this.ctx.spaceId(), {
+        pageSize: 10,
+        search: this.keyword().trim(),
+        cursor: reset ? undefined : this.memberCursor(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.members.set(reset ? res.items : [...this.members(), ...res.items]);
+          this.memberCursor.set(res.cursor);
+          this.hasMore.set(res.hasMore);
+          this.loading.set(false);
+          this.loadingMore.set(false);
+        },
+        error: (err) => {
+          this.toast.error(apiError(err));
+          this.loading.set(false);
+          this.loadingMore.set(false);
+        },
+      });
   }
 
   loadMore(): void {
     if (!this.hasMore() || this.loadingMore()) return;
-    this.page.update((p) => p + 1);
     this.load(false);
   }
 
@@ -111,6 +122,7 @@ export class MembersPage implements OnDestroy {
     this.fieldErrors.set({});
     this.pickedUsers.set([]);
     this.dirKeyword.set('');
+    this.dirCursor.set('');
     this.directory.set([]);
     this.dirHasMore.set(false);
     this.dirOpen.set(false);
@@ -148,28 +160,37 @@ export class MembersPage implements OnDestroy {
       return;
     }
     if (reset) {
-      this.dirPage.set(1);
+      this.dirCursor.set('');
       this.dirLoading.set(true);
     }
-    this.api.listDirectory({ pageSize: 10, search: keyword }).subscribe({
-      next: (res) => {
-        const taken = new Set(this.members().map((m) => m.userId));
-        const picked = new Set(this.pickedIds());
-        const items = res.items.filter((u) => !taken.has(u.id) && !picked.has(u.id));
-        this.directory.set(reset ? items : [...this.directory(), ...items]);
-        this.dirHasMore.set(res.hasMore);
-        this.dirLoading.set(false);
-      },
-      error: (err) => {
-        this.toast.error(apiError(err));
-        this.dirLoading.set(false);
-      },
-    });
+    this.api
+      .listDirectory({
+        pageSize: 10,
+        search: keyword,
+        cursor: reset ? undefined : this.dirCursor(),
+      })
+      .subscribe({
+        next: (res) => {
+          const takenIds = new Set(this.members().map((m) => m.userId).filter(Boolean));
+          const takenEmails = new Set(this.members().map((m) => m.email.toLowerCase()));
+          const picked = new Set(this.pickedIds());
+          const items = res.items.filter(
+            (u) => !takenIds.has(u.id) && !takenEmails.has(u.email.toLowerCase()) && !picked.has(u.id),
+          );
+          this.directory.set(reset ? items : [...this.directory(), ...items]);
+          this.dirCursor.set(res.cursor);
+          this.dirHasMore.set(res.hasMore);
+          this.dirLoading.set(false);
+        },
+        error: (err) => {
+          this.toast.error(apiError(err));
+          this.dirLoading.set(false);
+        },
+      });
   }
 
   loadMoreDirectory(): void {
     if (!this.dirHasMore() || this.dirLoading()) return;
-    this.dirPage.update((p) => p + 1);
     this.loadDirectory(false);
   }
 
@@ -187,9 +208,16 @@ export class MembersPage implements OnDestroy {
     this.fieldErrors.set({});
     if (this.isPicked(user.id)) {
       this.pickedUsers.update((list) => list.filter((u) => u.id !== user.id));
-    } else {
-      this.pickedUsers.update((list) => [...list, user]);
+      return;
     }
+    this.pickedUsers.update((list) => [...list, user]);
+    // 选中后收起下拉并清空关键字，避免遮挡弹窗底部保存按钮；再次点击输入框可继续选择
+    if (this.dirTimer) clearTimeout(this.dirTimer);
+    this.dirOpen.set(false);
+    this.dirKeyword.set('');
+    this.directory.set([]);
+    this.dirHasMore.set(false);
+    this.dirLoading.set(false);
   }
 
   removePicked(id: string): void {
@@ -234,28 +262,28 @@ export class MembersPage implements OnDestroy {
     this.load(true);
   }
 
-  // ---------- 编辑成员 ----------
-  openEdit(member: SpaceMember): void {
-    this.editing.set(member);
+  // ---------- 编辑别名 ----------
+  openNoteEdit(member: SpaceMember): void {
+    if (this.isSelf(member)) return;
+    this.editingNote.set(member);
     this.editNote.set(member.note ?? '');
-    this.editCanManage.set(member.canManage);
   }
 
-  saveEdit(): void {
-    const member = this.editing();
+  saveNote(): void {
+    const member = this.editingNote();
     if (!member) return;
-    const noteError = vOptional(this.editNote(), '备注', 100);
+    const noteError = vOptional(this.editNote(), '别名', 20);
     if (noteError) {
       this.toast.error(noteError);
       return;
     }
     this.busy.set(true);
-    this.api.updateMember(this.ctx.spaceId(), member.id, this.editCanManage(), this.editNote().trim()).subscribe({
-      next: () => {
+    this.api.updateMemberNote(this.ctx.spaceId(), member.id, this.editNote().trim()).subscribe({
+      next: (updated) => {
         this.busy.set(false);
-        this.editing.set(null);
-        this.toast.success('成员已更新');
-        this.load(true);
+        this.editingNote.set(null);
+        this.replaceMember(updated);
+        this.toast.success('别名已更新');
       },
       error: (err) => {
         this.busy.set(false);
@@ -264,20 +292,81 @@ export class MembersPage implements OnDestroy {
     });
   }
 
-  remove(member: SpaceMember): void {
-    if (!window.confirm(`确定将 ${member.displayName || member.email} 移出空间吗？`)) return;
+  /** 展示名称：原始名称（别名） */
+  memberNameWithAlias(member: SpaceMember): string {
+    const base = member.displayName || member.email;
+    return member.note ? `${base}（${member.note}）` : base;
+  }
+
+  // ---------- 编辑权限（仅管理员） ----------
+  openPermissionEdit(member: SpaceMember): void {
+    this.editingPermission.set(member);
+    this.editCanManage.set(member.canManage);
+  }
+
+  savePermission(): void {
+    const member = this.editingPermission();
+    if (!member) return;
+    this.busy.set(true);
+    this.api.updateMemberPermission(this.ctx.spaceId(), member.id, this.editCanManage()).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.editingPermission.set(null);
+        this.replaceMember(updated);
+        this.toast.success('权限已更新');
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.toast.error(apiError(err));
+      },
+    });
+  }
+
+  private replaceMember(updated: SpaceMember): void {
+    this.members.update((items) => items.map((m) => (m.id === updated.id ? updated : m)));
+  }
+
+  async remove(member: SpaceMember): Promise<void> {
+    const ok = await this.confirmDialog.confirm({
+      title: '移除成员',
+      message: `确定将 ${this.memberNameWithAlias(member)} 移出空间吗？移除后该成员将无法访问此空间。`,
+      confirmText: '移除',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.removeMember(this.ctx.spaceId(), member.id).subscribe({
       next: () => {
         this.toast.success('成员已移除');
         this.members.update((items) => items.filter((m) => m.id !== member.id));
-        this.total.update((t) => Math.max(0, t - 1));
       },
       error: (err) => this.toast.error(apiError(err)),
     });
   }
 
+  /** 后端把 canManage 直接映射为 OWNER 角色；这里按实际接口处理 */
   canManageMembers(): boolean {
-    return this.ctx.isOwner() || !!this.ctx.space()?.isAdminView;
+    return this.ctx.canManage() || this.ctx.isOwner() || !!this.ctx.space()?.isAdminView;
+  }
+
+  /** 仅管理员可调整权限/移除成员；创建人和自己不显示入口（后端同样会校验） */
+  canEditPermission(member: SpaceMember): boolean {
+    return this.canManageMembers() && !this.isSelf(member) && !this.isCreator(member);
+  }
+
+  isSelf(member: SpaceMember): boolean {
+    const email = this.auth.user()?.email;
+    return !!email && member.email.toLowerCase() === email.toLowerCase();
+  }
+
+  /** 创建人取自空间数据 creatorId，与"是否可管理空间"的 OWNER 角色无关 */
+  isCreator(member: SpaceMember): boolean {
+    const space = this.ctx.space();
+    if (!space) return false;
+    if (member.userId && space.ownerId) {
+      return member.userId.toLowerCase() === space.ownerId.toLowerCase();
+    }
+    const ownerEmail = space.ownerEmail?.trim().toLowerCase();
+    return !!ownerEmail && member.email.trim().toLowerCase() === ownerEmail;
   }
 
   ngOnDestroy(): void {

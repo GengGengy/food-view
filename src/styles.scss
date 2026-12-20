@@ -58,6 +58,9 @@ img { max-width: 100%; }
   padding: clamp(14px, 2.2vw, 20px); box-shadow: var(--shadow); min-width: 0;
 }
 .card + .card { margin-top: var(--gap); }
+/* 网格中的卡片由 gap 控制间距，避免 .card + .card 把第二列整体下移 */
+.grid > .card + .card,
+.admin-grid > .card + .card { margin-top: 0; }
 .card h2, .card h3 { margin: 0 0 12px; font-size: 17px; }
 .card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap); margin-bottom: 14px; flex-wrap: wrap; }
 .card-title h2, .card-title h3 { margin: 0; }
@@ -161,8 +164,10 @@ input.invalid, textarea.invalid,
 /* ===================== 标签页 ===================== */
 .tabs {
   display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px;
-  overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none; -ms-overflow-style: none;
 }
+.tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .tabs a {
   padding: 10px 15px; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap;
   border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0;
@@ -183,6 +188,12 @@ input.invalid, textarea.invalid,
   box-shadow: 0 24px 60px rgba(0, 0, 0, .24); animation: modal-in .22s cubic-bezier(.2, .8, .2, 1);
 }
 .modal h2 { margin: 0 0 16px; font-size: 19px; }
+/* 弹窗内的用户下拉展开时占据文档流，避免遮挡底部按钮 */
+.modal .combo-panel { position: static; margin-top: 8px; box-shadow: none; }
+.modal .combo-list { max-height: 200px; }
+.modal-backdrop { overscroll-behavior: contain; }
+.confirm-modal { width: min(420px, 100%); }
+.confirm-modal p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.7; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
@@ -233,7 +244,13 @@ input.invalid, textarea.invalid,
 /* ===================== 空间卡片 ===================== */
 .space-card {
   display: flex; flex-direction: column; gap: 10px; cursor: pointer; position: relative; overflow: hidden;
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; height: 100%;
+}
+/* 空间卡片标签统一尺寸，避免多个空间大小不一 */
+.space-card > .btn-row:first-child { align-items: center; gap: 6px; min-height: 24px; }
+.space-card > .btn-row:first-child .badge {
+  flex: 0 0 auto;
+  height: 24px; min-width: 84px; padding: 0 10px; justify-content: center; line-height: 1; box-sizing: border-box;
 }
 .space-card::before {
   content: ''; position: absolute; inset: 0 0 auto; height: 3px;

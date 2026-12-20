@@ -36,7 +36,13 @@ export class AuthPage implements OnDestroy {
   });
 
   constructor() {
-    // 记住密码：读取本地存储（无过期）并回填
+    // 注册页不复用登录页记住的邮箱和密码，始终使用空白表单
+    if (this.isRegister) {
+      this.form.reset({ email: '', password: '', displayName: '', code: '' });
+      this.remember.set(false);
+      return;
+    }
+    // 登录页：记住密码时读取本地存储（无过期）并回填
     const remembered = this.auth.readRemembered();
     if (remembered) {
       this.remember.set(true);

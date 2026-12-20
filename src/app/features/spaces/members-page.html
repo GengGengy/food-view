@@ -2,7 +2,7 @@
   <div class="card-title">
     <div>
       <h2>共享成员</h2>
-      <span class="muted small">共 {{ total() }} 人 · 空间内成员均可浏览；「可配置内容」成员可新增/编辑内容并发起投票</span>
+      <span class="muted small">已加载 {{ members().length }} 人 · 空间内成员均可为他人设置别名（仅自己可见）；管理员可管理空间、调整成员权限与移除成员</span>
     </div>
     <div class="btn-row">
       <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索成员名称/邮箱" aria-label="搜索成员" />
@@ -21,27 +21,25 @@
           <app-avatar [name]="member.displayName || member.email" [size]="42" />
           <div class="member-main">
             <div class="member-line">
-              <b>{{ member.displayName || member.email }}</b>
+              <b>{{ member.displayName || member.email }}@if (member.note) {<span class="member-alias">（{{ member.note }}）</span>}</b>
               <span class="badge" [class.orange]="member.role === 'OWNER'" [class.blue]="member.role === 'MEMBER'">
-                {{ member.role === 'OWNER' ? '创建者' : '共享成员' }}
+                {{ member.role === 'OWNER' ? '管理员' : '共享成员' }}
               </span>
-              @if (member.role === 'OWNER') {
-                <span class="badge green">全部权限</span>
-              } @else {
-                <span class="badge" [class.green]="member.canManage" [class.gray]="!member.canManage">
-                  {{ member.canManage ? '可配置内容' : '可浏览' }}
-                </span>
+              @if (isCreator(member)) {
+                <span class="badge green">创建人</span>
+              } @else if (member.role !== 'OWNER') {
+                <span class="badge gray">可浏览</span>
               }
             </div>
             <div class="member-email">{{ member.email }}</div>
-            <div class="member-note">
-              @if (member.note) { 备注：{{ member.note }} } @else { <span class="muted">暂无备注</span> }
-            </div>
           </div>
-          @if (canManageMembers() && member.role === 'MEMBER') {
+          @if (!isSelf(member)) {
             <div class="member-actions">
-              <button class="btn small ghost" (click)="openEdit(member)">编辑备注与权限</button>
-              <button class="btn small danger" (click)="remove(member)">移除</button>
+              <button class="btn small ghost" (click)="openNoteEdit(member)">编辑别名</button>
+              @if (canEditPermission(member)) {
+                <button class="btn small ghost" (click)="openPermissionEdit(member)">管理员权限</button>
+                <button class="btn small danger" (click)="remove(member)">移除</button>
+              }
             </div>
           }
         </div>
@@ -49,7 +47,7 @@
     </div>
 
     @if (hasMore()) {
-      <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
+      <div class="load-more" appInfiniteScroll [disabled]="!hasMore() || loadingMore()" (appInfiniteScroll)="loadMore()">
         <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
       </div>
     }
@@ -60,7 +58,7 @@
   <div class="modal-backdrop" (click)="showAdd.set(false)">
     <div class="modal" (click)="$event.stopPropagation()">
       <h2>添加共享成员</h2>
-      <p class="muted small" style="margin-top: 0">从全局用户中选择，支持多选；加入后默认可浏览空间内容，备注与配置权限请在成员列表中编辑。</p>
+      <p class="muted small" style="margin-top: 0">从全局用户中选择，支持多选；加入后默认为共享成员（可浏览），别名与管理员权限请在成员列表中编辑。</p>
 
       <div class="field">
         <label>选择用户<span class="req">*</span></label>
@@ -125,10 +123,10 @@
   </div>
 }
 
-@if (editing(); as member) {
-  <div class="modal-backdrop" (click)="editing.set(null)">
+@if (editingNote(); as member) {
+  <div class="modal-backdrop" (click)="editingNote.set(null)">
     <div class="modal" (click)="$event.stopPropagation()">
-      <h2>编辑成员</h2>
+      <h2>编辑别名</h2>
       <div class="member-head">
         <app-avatar [name]="member.displayName || member.email" [size]="44" />
         <div class="list-text">
@@ -137,16 +135,36 @@
         </div>
       </div>
       <div class="field">
-        <label for="editNote">成员备注</label>
-        <input id="editNote" [value]="editNote()" (input)="editNote.set($any($event.target).value)" placeholder="最多 100 字" />
+        <label for="editNote">成员别名</label>
+        <input id="editNote" [value]="editNote()" (input)="editNote.set($any($event.target).value)" maxlength="20" placeholder="最多 20 字，留空则清除别名" />
+        <span class="field-hint">别名按当前账号保存，仅自己可见，展示为「原始名称（别名）」</span>
+      </div>
+      <div class="btn-row" style="justify-content: flex-end; margin-top: 12px">
+        <button type="button" class="btn ghost" (click)="editingNote.set(null)">取消</button>
+        <button type="button" class="btn primary" (click)="saveNote()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (editingPermission(); as member) {
+  <div class="modal-backdrop" (click)="editingPermission.set(null)">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <h2>管理员权限</h2>
+      <div class="member-head">
+        <app-avatar [name]="member.displayName || member.email" [size]="44" />
+        <div class="list-text">
+          <b>{{ member.displayName || member.email }}</b>
+          <span class="sub">{{ member.email }}</span>
+        </div>
       </div>
       <label class="checkline">
         <input type="checkbox" [checked]="editCanManage()" (change)="editCanManage.set($any($event.target).checked)" />
-        允许配置空间内容（浏览权限默认拥有）
+        设为管理员（拥有空间管理权限；取消勾选则恢复为共享成员）
       </label>
       <div class="btn-row" style="justify-content: flex-end; margin-top: 12px">
-        <button type="button" class="btn ghost" (click)="editing.set(null)">取消</button>
-        <button type="button" class="btn primary" (click)="saveEdit()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
+        <button type="button" class="btn ghost" (click)="editingPermission.set(null)">取消</button>
+        <button type="button" class="btn primary" (click)="savePermission()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
       </div>
     </div>
   </div>
