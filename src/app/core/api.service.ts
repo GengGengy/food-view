@@ -4,9 +4,9 @@ import { Observable, map, switchMap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   AdminUserPatch,
+  AppMessage,
   AuthResponse,
   Category,
-  CreateMessageRequest,
   CreateSpaceRequest,
   CreateVoteRequest,
   CursorPage,
@@ -22,6 +22,7 @@ import {
   ProfilePatch,
   Recipe,
   RegisterRequest,
+  SendMessageRequest,
   Space,
   SpaceMember,
   Unit,
@@ -74,8 +75,16 @@ import {
  *   SpaceMemberResponse: {spaceMemberId,email,displayName,role,canManage,note}
  *   canManage 由后端按 role===OWNER 计算；传 true 会把成员提升为 OWNER。
  *
+ * 【站内消息】
+ *   GET    /messages?pageSize&read&cursor -> {data: MessageResponse[], cursor}（当前用户收到的消息）
+ *   GET    /messages/unread-count -> number
+ *   POST   /messages {allUser?,spaceIds?,userIds?,title,body,link} -> MessageResponse[]（仅管理员；三种接收方式互斥）
+ *   POST   /messages/read {messageId: string[]} -> MessageResponse[]（仅标记自己的未读消息）
+ *   POST   /messages/read-all -> MessageResponse[]
+ *   MessageResponse: {messageId,creatorId,creatorName,creatorEmail,title,body,link,createdAt,readAt}
+ *
  * 【尚未实现的后端模块（当前页面展示占位提示，以下方法仅保留给后续接入）】
- *   分类、食材、单位、菜品/菜谱、转盘、投票、历史、站内消息。
+ *   分类、食材、单位、菜品/菜谱、转盘、投票、历史。
  * ======================================================================
  */
 
@@ -125,6 +134,18 @@ interface BackendSpaceMember {
   role: string;
   canManage: boolean;
   note?: string | null;
+}
+
+interface BackendMessage {
+  messageId: string;
+  creatorId: string;
+  creatorName: string;
+  creatorEmail: string;
+  title: string;
+  body: string;
+  link?: string | null;
+  createdAt: string;
+  readAt?: string | null;
 }
 
 interface BackendCursorPage<T> {
@@ -196,6 +217,20 @@ function mapSpaceMember(member: BackendSpaceMember): SpaceMember {
     role,
     canManage: member.canManage ?? role === 'OWNER',
     note: member.note ?? '',
+  };
+}
+
+function mapMessage(message: BackendMessage): AppMessage {
+  return {
+    id: message.messageId,
+    creatorId: message.creatorId,
+    creatorName: message.creatorName ?? '',
+    creatorEmail: message.creatorEmail ?? '',
+    title: message.title ?? '',
+    body: message.body ?? '',
+    link: message.link ?? '',
+    createdAt: message.createdAt,
+    readAt: message.readAt ?? null,
   };
 }
 
@@ -482,8 +517,45 @@ export class ApiService {
   }
 
   // 站内消息
-  createMessage(body: CreateMessageRequest): Observable<unknown[]> {
-    return this.http.post<unknown[]>(`${this.base}/messages`, body);
+  listMessages(query: CursorQuery & { read?: boolean } = {}): Observable<CursorPage<AppMessage>> {
+    const pageSize = query.pageSize ?? 20;
+    const params = this.params({
+      pageSize,
+      read: query.read,
+      cursor: query.cursor,
+    });
+    return this.http.get<BackendCursorPage<BackendMessage>>(`${this.base}/messages`, { params }).pipe(
+      map((res) => {
+        const raw = res?.data ?? [];
+        return {
+          items: raw.map(mapMessage),
+          cursor: res?.cursor ?? '',
+          hasMore: raw.length >= pageSize,
+        };
+      }),
+    );
+  }
+
+  getUnreadMessageCount(): Observable<number> {
+    return this.http.get<number>(`${this.base}/messages/unread-count`).pipe(map((count) => Number(count) || 0));
+  }
+
+  sendMessage(body: SendMessageRequest): Observable<AppMessage[]> {
+    return this.http
+      .post<BackendMessage[]>(`${this.base}/messages`, body)
+      .pipe(map((list) => (list ?? []).map(mapMessage)));
+  }
+
+  readMessages(messageIds: string[]): Observable<AppMessage[]> {
+    return this.http
+      .post<BackendMessage[]>(`${this.base}/messages/read`, { messageId: messageIds })
+      .pipe(map((list) => (list ?? []).map(mapMessage)));
+  }
+
+  readAllMessages(): Observable<AppMessage[]> {
+    return this.http
+      .post<BackendMessage[]>(`${this.base}/messages/read-all`, {})
+      .pipe(map((list) => (list ?? []).map(mapMessage)));
   }
 }
 

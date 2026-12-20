@@ -314,33 +314,26 @@ export interface HistoryEntry {
   createdAt: string;
 }
 
-/** 站内消息：管理员可发布全局/指定空间/指定用户；系统事件也会生成消息 */
-export type MessageScope = 'GLOBAL' | 'SPACE' | 'USER';
-
+/** 站内消息：每条消息对应一个接收人，readAt 为空表示未读 */
 export interface AppMessage {
   id: string;
-  scope: MessageScope;
-  spaceId?: string;
-  spaceName?: string;
-  /** 指定用户消息时的接收人；GLOBAL/SPACE 为空 */
-  userId?: string;
+  creatorId: string;
+  creatorName: string;
+  creatorEmail: string;
   title: string;
   body: string;
-  createdBy: string;
-  createdByName: string;
+  /** 跳转链接（站内路径或完整 URL），空字符串表示无链接 */
+  link: string;
   createdAt: string;
-  /** 跳转链接（如投票邀请/结果页），空表示纯文本消息 */
-  link?: string;
-  /** 已读用户 id 列表 */
-  readBy: string[];
+  readAt?: string | null;
 }
 
-export interface CreateMessageRequest {
-  scope: MessageScope;
-  spaceId?: string;
+/** 管理员发送消息：allUser / spaceIds / userIds 三种方式互斥 */
+export interface SendMessageRequest {
+  allUser?: boolean;
+  spaceIds?: string[];
   userIds?: string[];
   title: string;
-  body: string;
-  /** 可选跳转链接（站内路径或完整 URL） */
+  body?: string;
   link?: string;
 }
