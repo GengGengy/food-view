@@ -1,5 +1,6 @@
-# 阶段一：编译 Angular
-FROM node:24-alpine AS build
+# 阶段一：按生产配置编译 Angular（生产环境会走 /api 相对路径）
+ARG NODE_IMAGE=node:24-alpine
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -8,12 +9,13 @@ RUN npm ci
 COPY . .
 RUN npm run build -- --configuration=production
 
-# 阶段二：Nginx 托管
-FROM nginx:stable-alpine
+# 阶段二：只托管静态文件的 Nginx（不挂证书、不监听 443，HTTPS 由独立网关处理）
+ARG NGINX_IMAGE=nginx:stable-alpine
+FROM ${NGINX_IMAGE}
 
 RUN rm -rf /usr/share/nginx/html/*
 
-# 注意：Angular 17+ 需要 /browser 子目录
+# Angular 17+ 输出在 /browser 子目录
 COPY --from=build /app/dist/food-view/browser /usr/share/nginx/html
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
