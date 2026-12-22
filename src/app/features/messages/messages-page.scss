@@ -46,6 +46,17 @@
 }
 .msg-card.unread .msg-link { background: #fff; }
 .msg-link:hover { background: #ffe3d3; }
+.msg-link.expired {
+  color: var(--muted); background: #ece8e1; cursor: not-allowed;
+}
+.msg-card.unread .msg-link.expired { background: #fff; }
+.link-expire {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-2); color: var(--text); outline: none; font-size: 14px;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.link-expire:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px var(--brand-soft); }
+.link-expire.invalid { border-color: var(--danger); }
 
 .composer-modal { width: min(720px, 100%); }
 .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

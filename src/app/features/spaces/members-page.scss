@@ -21,6 +21,13 @@
 }
 .user-pick.selected { border-color: var(--brand); background: var(--brand-soft); }
 
+.invite-expire {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-2); color: var(--text); outline: none; font-size: 14px;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.invite-expire:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px var(--brand-soft); }
+
 .member-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; margin-bottom: 14px; }
 
 @media (max-width: 620px) {

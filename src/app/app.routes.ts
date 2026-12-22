@@ -14,6 +14,11 @@ export const routes: Routes = [
     data: { mode: 'register' },
   },
   {
+    path: 'invitations/:token',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/invitations/invite-page').then((m) => m.InvitePage),
+  },
+  {
     path: 'spaces',
     canActivate: [authGuard],
     loadComponent: () => import('./features/spaces/spaces-page').then((m) => m.SpacesPage),

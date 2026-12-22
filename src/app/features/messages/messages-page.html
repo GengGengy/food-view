@@ -55,9 +55,16 @@
                 <span>发送人：{{ message.creatorName || message.creatorEmail || '系统' }}</span>
                 <span>{{ formatTime(message.createdAt) }}</span>
                 @if (message.readAt) { <span>已读于 {{ formatTime(message.readAt) }}</span> }
+                @if (message.link && message.linkExpiresAt) {
+                  <span>链接有效期至 {{ formatTime(message.linkExpiresAt) }}</span>
+                }
               </div>
               @if (message.link) {
-                <span class="msg-link">查看详情 <span aria-hidden="true">→</span></span>
+                @if (isLinkExpired(message)) {
+                  <span class="msg-link expired">链接已过期</span>
+                } @else {
+                  <span class="msg-link">查看详情 <span aria-hidden="true">→</span></span>
+                }
               }
             </div>
           </div>
@@ -111,13 +118,32 @@
         <input
           id="msgLink"
           [value]="composeLink()"
-          (input)="composeLink.set($any($event.target).value); clearComposeError('link')"
+          (input)="onComposeLink($any($event.target).value)"
           maxlength="500"
           placeholder="站内路径如 /spaces/xxx/votes/xxx，或 https:// 开头链接"
           [class.invalid]="composeErrors()['link']"
         />
         @if (composeErrors()['link']) { <span class="error-text">{{ composeErrors()['link'] }}</span> }
       </div>
+
+      @if (hasComposeLink()) {
+        <div class="field">
+          <label for="msgLinkExpire">链接有效期<span class="req">*</span></label>
+          <select
+            id="msgLinkExpire"
+            class="link-expire"
+            [value]="composeLinkExpireMinutes()"
+            (change)="composeLinkExpireMinutes.set(+$any($event.target).value); clearComposeError('linkExpireMinutes')"
+            [class.invalid]="composeErrors()['linkExpireMinutes']"
+          >
+            @for (option of linkDurations; track option.value) {
+              <option [value]="option.value" [selected]="option.value === composeLinkExpireMinutes()">{{ option.label }}</option>
+            }
+          </select>
+          <span class="field-hint">消息中的链接到期后将自动失效并标记为已过期。</span>
+          @if (composeErrors()['linkExpireMinutes']) { <span class="error-text">{{ composeErrors()['linkExpireMinutes'] }}</span> }
+        </div>
+      }
 
       <div class="field">
         <label>接收人</label>

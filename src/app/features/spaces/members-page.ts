@@ -38,7 +38,7 @@ export class MembersPage implements OnDestroy {
   readonly loadingMore = signal(false);
   readonly keyword = signal('');
 
-  // 添加成员（多选下拉）
+  // 添加成员（邀请制：先发消息邀请，受邀人接受后才加入）
   readonly showAdd = signal(false);
   readonly directory = signal<UserDirectoryItem[]>([]);
   readonly dirCursor = signal('');
@@ -49,6 +49,15 @@ export class MembersPage implements OnDestroy {
   readonly pickedUsers = signal<UserDirectoryItem[]>([]);
   readonly busy = signal(false);
   readonly fieldErrors = signal<FieldErrors>({});
+  readonly inviteExpireMinutes = signal(1440);
+  readonly inviteDurations = [
+    { label: '1 小时', value: 60 },
+    { label: '6 小时', value: 360 },
+    { label: '1 天', value: 1440 },
+    { label: '3 天', value: 4320 },
+    { label: '7 天', value: 10080 },
+    { label: '30 天', value: 43200 },
+  ];
   private readonly combo = viewChild<ElementRef<HTMLElement>>('combo');
 
   // 编辑别名（空间内成员均可，不能给自己设置）
@@ -117,12 +126,13 @@ export class MembersPage implements OnDestroy {
     this.searchTimer = setTimeout(() => this.load(true), 300);
   }
 
-  // ---------- 添加成员 ----------
+  // ---------- 邀请成员 ----------
   openAdd(): void {
     this.fieldErrors.set({});
     this.pickedUsers.set([]);
     this.dirKeyword.set('');
     this.dirCursor.set('');
+    this.inviteExpireMinutes.set(1440);
     this.directory.set([]);
     this.dirHasMore.set(false);
     this.dirOpen.set(false);
@@ -225,8 +235,10 @@ export class MembersPage implements OnDestroy {
   }
 
   confirmAdd(): void {
+    const expireMinutes = this.inviteExpireMinutes();
     const errors = validate({
-      userIds: this.pickedUsers().length ? null : '请选择要添加的用户',
+      userIds: this.pickedUsers().length ? null : '请选择要邀请的用户',
+      expireMinutes: expireMinutes >= 1 && expireMinutes <= 43200 ? null : '请选择有效的邀请有效期',
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) return;
@@ -235,31 +247,27 @@ export class MembersPage implements OnDestroy {
     let pending = ids.length;
     let failed = 0;
     ids.forEach((id) => {
-      this.api.addMember(this.ctx.spaceId(), id).subscribe({
+      this.api.inviteMember(this.ctx.spaceId(), id, expireMinutes).subscribe({
         next: () => {
           pending -= 1;
-          if (pending === 0) this.finishAdd(failed);
+          if (pending === 0) this.finishAdd(failed, ids.length);
         },
         error: (err) => {
           failed += 1;
           pending -= 1;
           this.toast.error(apiError(err));
-          if (pending === 0) this.finishAdd(failed);
+          if (pending === 0) this.finishAdd(failed, ids.length);
         },
       });
     });
   }
 
-  private finishAdd(failed: number): void {
+  private finishAdd(failed: number, total: number): void {
     this.busy.set(false);
-    if (failed) {
-      this.load(true);
-      return;
-    }
+    if (failed > 0) return;
     this.showAdd.set(false);
     this.pickedUsers.set([]);
-    this.toast.success('成员已添加');
-    this.load(true);
+    this.toast.success(`已发送 ${total} 份邀请，等待对方接受后加入空间`);
   }
 
   // ---------- 编辑别名 ----------

@@ -40,8 +40,18 @@ export class MessagesPage implements OnDestroy {
   readonly composeTitle = signal('');
   readonly composeBody = signal('');
   readonly composeLink = signal('');
+  readonly composeLinkExpireMinutes = signal(1440);
   readonly composeErrors = signal<FieldErrors>({});
   readonly sending = signal(false);
+  readonly hasComposeLink = computed(() => this.composeLink().trim().length > 0);
+  readonly linkDurations = [
+    { label: '1 小时', value: 60 },
+    { label: '6 小时', value: 360 },
+    { label: '1 天', value: 1440 },
+    { label: '3 天', value: 4320 },
+    { label: '7 天', value: 10080 },
+    { label: '30 天', value: 43200 },
+  ];
 
   // 空间多选
   readonly spaceKeyword = signal('');
@@ -123,8 +133,17 @@ export class MessagesPage implements OnDestroy {
   }
 
   // ---------- 消息点击 / 已读 ----------
+  isLinkExpired(message: AppMessage): boolean {
+    if (!message.link) return false;
+    if (message.linkExpired) return true;
+    if (!message.linkExpiresAt) return false;
+    const expireAt = new Date(message.linkExpiresAt).getTime();
+    return !Number.isNaN(expireAt) && expireAt <= Date.now();
+  }
+
   openMessage(message: AppMessage): void {
     const link = (message.link ?? '').trim();
+    const expired = this.isLinkExpired(message);
     if (!message.readAt) {
       this.api.readMessages([message.id]).subscribe({
         next: (updated) => {
@@ -138,16 +157,16 @@ export class MessagesPage implements OnDestroy {
             );
           }
           this.loadUnread();
-          this.go(link);
+          this.go(link, expired);
         },
         error: (err) => {
           this.toast.error(apiError(err));
-          this.go(link);
+          this.go(link, expired);
         },
       });
       return;
     }
-    this.go(link);
+    this.go(link, expired);
   }
 
   markAllRead(): void {
@@ -181,8 +200,12 @@ export class MessagesPage implements OnDestroy {
     this.messages.update((list) => list.map((item) => map.get(item.id) ?? item));
   }
 
-  private go(link: string): void {
+  private go(link: string, expired = false): void {
     if (!link) return;
+    if (expired) {
+      this.toast.info('该消息链接已过期');
+      return;
+    }
     if (/^https?:\/\//i.test(link)) {
       window.open(link, '_blank', 'noopener,noreferrer');
       return;
@@ -215,6 +238,7 @@ export class MessagesPage implements OnDestroy {
     this.composeTitle.set('');
     this.composeBody.set('');
     this.composeLink.set('');
+    this.composeLinkExpireMinutes.set(1440);
     this.sendMode.set('all');
     this.resetSpacePicker();
     this.resetUserPicker();
@@ -386,10 +410,21 @@ export class MessagesPage implements OnDestroy {
   }
 
   // ---------- 发送 ----------
+  onComposeLink(value: string): void {
+    this.composeLink.set(value);
+    this.clearComposeError('link');
+    this.clearComposeError('linkExpireMinutes');
+  }
+
   private validateLink(link: string): string | null {
     if (!link) return null;
     if (link.length > 500) return '跳转链接不能超过 500 个字符';
     if (!link.startsWith('/') && !/^https?:\/\//i.test(link)) return '跳转链接需以 / 或 http(s):// 开头';
+    return null;
+  }
+
+  private validateLinkExpire(minutes: number): string | null {
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 43200) return '请选择链接有效期（1 分钟至 30 天）';
     return null;
   }
 
@@ -399,11 +434,13 @@ export class MessagesPage implements OnDestroy {
     const title = this.composeTitle().trim();
     const body = this.composeBody().trim();
     const link = this.composeLink().trim();
+    const linkExpireMinutes = link ? this.composeLinkExpireMinutes() : null;
 
     const errors = validate({
       title: vRequired(title, '消息标题', 100),
       body: vOptional(body, '消息内容', 2000),
       link: this.validateLink(link),
+      linkExpireMinutes: link ? this.validateLinkExpire(linkExpireMinutes!) : null,
       recipients:
         mode === 'spaces'
           ? vNonEmpty(this.selectedSpaces(), '空间')
@@ -420,6 +457,7 @@ export class MessagesPage implements OnDestroy {
       body,
       link,
     };
+    if (link && linkExpireMinutes) payload.linkExpireMinutes = linkExpireMinutes;
     if (mode === 'spaces') payload.spaceIds = this.selectedSpaces().map((item) => item.id);
     if (mode === 'users') payload.userIds = this.selectedUsers().map((item) => item.id);
 

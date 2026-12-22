@@ -324,6 +324,10 @@ export interface AppMessage {
   body: string;
   /** 跳转链接（站内路径或完整 URL），空字符串表示无链接 */
   link: string;
+  /** 链接过期时间；仅配置了有效期的消息返回 */
+  linkExpiresAt?: string | null;
+  /** 链接是否已过期 */
+  linkExpired?: boolean;
   createdAt: string;
   readAt?: string | null;
 }
@@ -336,4 +340,28 @@ export interface SendMessageRequest {
   title: string;
   body?: string;
   link?: string;
+  /** 跳转链接有效期（分钟）；包含 link 时必填，1 ~ 43200 */
+  linkExpireMinutes?: number;
+}
+
+/** 空间邀请详情：邀请链接保存在 Redis，有效期由邀请时前端配置 */
+export interface SpaceInvitation {
+  token: string;
+  /** 规范化后的站内邀请链接路径（/invitations/{token}），后端按该链接 SHA-256 查 Redis */
+  link: string;
+  spaceId: string;
+  spaceName: string;
+  spaceDescription: string;
+  inviterId: string;
+  inviterName: string;
+  inviterEmail: string;
+  inviteeId: string;
+  expiresAt: string;
+}
+
+/** 接受或拒绝邀请后的结果 */
+export interface SpaceInvitationResult {
+  spaceId: string;
+  spaceName: string;
+  status: 'ACCEPTED' | 'REJECTED';
 }

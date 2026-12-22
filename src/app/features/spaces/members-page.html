@@ -6,7 +6,7 @@
     </div>
     <div class="btn-row">
       <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索成员名称/邮箱" aria-label="搜索成员" />
-      @if (canManageMembers()) { <button class="btn primary" (click)="openAdd()">＋ 添加成员</button> }
+      @if (canManageMembers()) { <button class="btn primary" (click)="openAdd()">＋ 邀请成员</button> }
     </div>
   </div>
 
@@ -57,8 +57,8 @@
 @if (showAdd()) {
   <div class="modal-backdrop" (click)="showAdd.set(false)">
     <div class="modal" (click)="$event.stopPropagation()">
-      <h2>添加共享成员</h2>
-      <p class="muted small" style="margin-top: 0">从全局用户中选择，支持多选；加入后默认为共享成员（可浏览），别名与管理员权限请在成员列表中编辑。</p>
+      <h2>邀请共享成员</h2>
+      <p class="muted small" style="margin-top: 0">被邀请人会在消息中心收到邀请，接受邀请后才会加入空间；未接受前仍然不是空间成员。</p>
 
       <div class="field">
         <label>选择用户<span class="req">*</span></label>
@@ -113,10 +113,25 @@
         @if (fieldErrors()['userIds']) { <span class="error-text">{{ fieldErrors()['userIds'] }}</span> }
       </div>
 
+      <div class="field">
+        <label for="inviteExpire">邀请链接有效期</label>
+        <select
+          id="inviteExpire"
+          class="invite-expire"
+          [value]="inviteExpireMinutes()"
+          (change)="inviteExpireMinutes.set(+$any($event.target).value)"
+        >
+          @for (option of inviteDurations; track option.value) {
+            <option [value]="option.value" [selected]="option.value === inviteExpireMinutes()">{{ option.label }}</option>
+          }
+        </select>
+        <span class="field-hint">有效期由前端配置，超时后邀请链接自动失效；被邀请人接受或拒绝后链接也会立即失效。</span>
+      </div>
+
       <div class="btn-row" style="justify-content: flex-end; margin-top: 12px">
         <button type="button" class="btn ghost" (click)="showAdd.set(false)">取消</button>
         <button type="button" class="btn primary" (click)="confirmAdd()" [disabled]="busy()">
-          {{ busy() ? '添加中…' : (pickedUsers().length ? '添加 ' + pickedUsers().length + ' 位成员' : '添加成员') }}
+          {{ busy() ? '发送中…' : (pickedUsers().length ? '发送 ' + pickedUsers().length + ' 份邀请' : '发送邀请') }}
         </button>
       </div>
     </div>

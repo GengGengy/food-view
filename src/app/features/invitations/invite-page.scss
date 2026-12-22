@@ -1,0 +1,109 @@
+:host { display: block; }
+
+.invite-wrap {
+  max-width: 620px;
+  margin: 24px auto 60px;
+  padding: 0 4px;
+}
+
+.invite-card {
+  padding: clamp(20px, 4vw, 30px);
+}
+
+.invite-head h2 {
+  margin: 10px 0 0;
+  font-size: 21px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.invite-desc {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inviter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.inviter-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.inviter-text b { font-size: 15px; overflow-wrap: anywhere; }
+.inviter-text .small { overflow-wrap: anywhere; }
+
+.invite-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px dashed var(--line);
+  border-bottom: 1px dashed var(--line);
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.info-label { color: var(--muted); flex-shrink: 0; }
+.info-value { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+.invite-tip {
+  margin: 16px 0 0;
+  line-height: 1.7;
+}
+
+.invite-actions {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.invite-state {
+  text-align: center;
+}
+
+.state-icon {
+  width: 48px;
+  height: 48px;
+  margin: 4px auto 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 800;
+}
+.state-icon.error { background: #fde8e8; color: var(--danger); }
+.state-icon.success { background: var(--green-soft); color: var(--green); }
+
+.invite-state h2 { margin: 0 0 8px; font-size: 19px; }
+.state-desc { margin: 0 0 10px; color: var(--text); line-height: 1.7; overflow-wrap: anywhere; }
+.state-actions { justify-content: center; margin-top: 18px; }
+
+@media (max-width: 520px) {
+  .invite-wrap { margin-top: 12px; padding: 0; }
+  .invite-card { padding: 18px 16px; }
+  .info-row { flex-direction: column; gap: 3px; }
+  .info-value { text-align: left; }
+  .invite-actions { flex-direction: column-reverse; }
+  .invite-actions .btn { width: 100%; }
+  .state-actions { flex-direction: column; }
+  .state-actions .btn { width: 100%; }
+}

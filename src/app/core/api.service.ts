@@ -24,6 +24,8 @@ import {
   RegisterRequest,
   SendMessageRequest,
   Space,
+  SpaceInvitation,
+  SpaceInvitationResult,
   SpaceMember,
   Unit,
   UpdateSpaceRequest,
@@ -68,7 +70,10 @@ import {
  *
  * 【空间成员】
  *   GET    /spaces/{spaceId}/members?pageSize&search&cursor -> {data: SpaceMemberResponse[], cursor}
- *   POST   /spaces/{spaceId}/members {userId} -> SpaceMemberResponse（仅 OWNER）
+ *   POST   /spaces/{spaceId}/invitations {userId,expireMinutes} -> SpaceInvitation（仅空间管理者，发送站内邀请）
+ *   POST   /invitations/validate {link} -> SpaceInvitation（传入邀请链接，后端 SHA-256 哈希后查 Redis；过期/已失效返回 410）
+ *   POST   /invitations/accept {link} -> SpaceInvitationResult（接受后加入空间并通知邀请人）
+ *   POST   /invitations/reject {link} -> SpaceInvitationResult（拒绝后链接失效并通知邀请人）
  *   PATCH  /spaces/{spaceId}/members/{memberId}/note {note} -> SpaceMemberResponse（空间成员均可）
  *   PATCH  /spaces/{spaceId}/members/{memberId}/permission {canManage} -> SpaceMemberResponse（仅 OWNER）
  *   DELETE /spaces/{spaceId}/members/{memberId} -> SpaceMemberResponse（仅 OWNER）
@@ -78,10 +83,10 @@ import {
  * 【站内消息】
  *   GET    /messages?pageSize&read&cursor -> {data: MessageResponse[], cursor}（当前用户收到的消息）
  *   GET    /messages/unread-count -> number
- *   POST   /messages {allUser?,spaceIds?,userIds?,title,body,link} -> MessageResponse[]（仅管理员；三种接收方式互斥）
+ *   POST   /messages {allUser?,spaceIds?,userIds?,title,body,link,linkExpireMinutes} -> MessageResponse[]（仅管理员；三种接收方式互斥；含 link 时必须传 linkExpireMinutes）
  *   POST   /messages/read {messageId: string[]} -> MessageResponse[]（仅标记自己的未读消息）
  *   POST   /messages/read-all -> MessageResponse[]
- *   MessageResponse: {messageId,creatorId,creatorName,creatorEmail,title,body,link,createdAt,readAt}
+ *   MessageResponse: {messageId,creatorId,creatorName,creatorEmail,title,body,link,linkExpiresAt,linkExpired,createdAt,readAt}
  *
  * 【尚未实现的后端模块（当前页面展示占位提示，以下方法仅保留给后续接入）】
  *   分类、食材、单位、菜品/菜谱、转盘、投票、历史。
@@ -144,8 +149,29 @@ interface BackendMessage {
   title: string;
   body: string;
   link?: string | null;
+  linkExpiresAt?: string | null;
+  linkExpired?: boolean;
   createdAt: string;
   readAt?: string | null;
+}
+
+interface BackendSpaceInvitation {
+  token: string;
+  link?: string;
+  spaceId: string;
+  spaceName: string;
+  spaceDescription?: string | null;
+  inviterId: string;
+  inviterName: string;
+  inviterEmail: string;
+  inviteeId: string;
+  expiresAt: string;
+}
+
+interface BackendSpaceInvitationResult {
+  spaceId: string;
+  spaceName: string;
+  status: string;
 }
 
 interface BackendCursorPage<T> {
@@ -229,8 +255,33 @@ function mapMessage(message: BackendMessage): AppMessage {
     title: message.title ?? '',
     body: message.body ?? '',
     link: message.link ?? '',
+    linkExpiresAt: message.linkExpiresAt ?? null,
+    linkExpired: !!message.linkExpired,
     createdAt: message.createdAt,
     readAt: message.readAt ?? null,
+  };
+}
+
+function mapInvitation(invitation: BackendSpaceInvitation): SpaceInvitation {
+  return {
+    token: invitation.token,
+    link: invitation.link || `/invitations/${invitation.token}`,
+    spaceId: invitation.spaceId,
+    spaceName: invitation.spaceName ?? '',
+    spaceDescription: invitation.spaceDescription ?? '',
+    inviterId: invitation.inviterId,
+    inviterName: invitation.inviterName ?? '',
+    inviterEmail: invitation.inviterEmail ?? '',
+    inviteeId: invitation.inviteeId,
+    expiresAt: invitation.expiresAt,
+  };
+}
+
+function mapInvitationResult(result: BackendSpaceInvitationResult): SpaceInvitationResult {
+  return {
+    spaceId: result.spaceId,
+    spaceName: result.spaceName ?? '',
+    status: result.status === 'REJECTED' ? 'REJECTED' : 'ACCEPTED',
   };
 }
 
@@ -388,10 +439,32 @@ export class ApiService {
     );
   }
 
-  addMember(spaceId: string, targetUserId: string): Observable<SpaceMember> {
+  inviteMember(spaceId: string, targetUserId: string, expireMinutes: number): Observable<SpaceInvitation> {
     return this.http
-      .post<BackendSpaceMember>(`${this.base}/spaces/${spaceId}/members`, { userId: targetUserId })
-      .pipe(map(mapSpaceMember));
+      .post<BackendSpaceInvitation>(`${this.base}/spaces/${spaceId}/invitations`, {
+        userId: targetUserId,
+        expireMinutes,
+      })
+      .pipe(map(mapInvitation));
+  }
+
+  /** 传入邀请链接，后端归一化并 SHA-256 哈希后查询 Redis 是否存在 */
+  validateInvitation(link: string): Observable<SpaceInvitation> {
+    return this.http
+      .post<BackendSpaceInvitation>(`${this.base}/invitations/validate`, { link })
+      .pipe(map(mapInvitation));
+  }
+
+  acceptInvitation(link: string): Observable<SpaceInvitationResult> {
+    return this.http
+      .post<BackendSpaceInvitationResult>(`${this.base}/invitations/accept`, { link })
+      .pipe(map(mapInvitationResult));
+  }
+
+  rejectInvitation(link: string): Observable<SpaceInvitationResult> {
+    return this.http
+      .post<BackendSpaceInvitationResult>(`${this.base}/invitations/reject`, { link })
+      .pipe(map(mapInvitationResult));
   }
 
   updateMemberNote(spaceId: string, memberId: string, note: string): Observable<SpaceMember> {
