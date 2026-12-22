@@ -1,0 +1,18 @@
+services:
+  food-view:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: food-view:latest
+    container_name: food-view-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # ACME HTTP-01 验证文件：宿主机 acme.sh 写，容器 Nginx 读
+      - /var/www/acme:/var/www/acme:ro
+      # 证书：宿主机 acme.sh --install-cert 写，容器 Nginx 读
+      - /etc/nginx/ssl:/etc/nginx/ssl:ro
+      # Nginx 配置挂载出来，改配置不用重建镜像，reload 即可
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
