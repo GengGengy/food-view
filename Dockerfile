@@ -9,16 +9,17 @@ RUN npm ci
 COPY . .
 RUN npm run build -- --configuration=production
 
-# 阶段二：只托管静态文件的 Nginx（不挂证书、不监听 443，HTTPS 由独立网关处理）
-ARG NGINX_IMAGE=nginx:stable-alpine
-FROM ${NGINX_IMAGE}
+# 阶段二：Node 静态文件服务（不使用 Nginx，HTTPS 与反向代理由独立网关处理）
+FROM ${NODE_IMAGE} AS runtime
+WORKDIR /app
 
-RUN rm -rf /usr/share/nginx/html/*
+ENV NODE_ENV=production \
+    PORT=3000
 
 # Angular 17+ 输出在 /browser 子目录
-COPY --from=build /app/dist/food-view/browser /usr/share/nginx/html
+COPY --from=build --chown=node:node /app/dist/food-view/browser ./dist
+COPY --chown=node:node server.mjs ./server.mjs
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+USER node
+EXPOSE 3000
+CMD ["node", "server.mjs"]

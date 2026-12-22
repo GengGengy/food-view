@@ -1,4 +1,4 @@
-# 前端静态资源容器：只提供编译后的静态文件（服务器使用生产配置）
+# 前端静态资源容器：Node 提供编译后的静态文件（服务器使用生产配置）
 # 部署顺序：先启动 food-server（创建 food-net 网络）→ 再启动本服务 → 最后启动 deploy/nginx 网关
 services:
   food-view:
@@ -7,12 +7,11 @@ services:
       dockerfile: Dockerfile
       args:
         NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine}
-        NGINX_IMAGE: ${NGINX_IMAGE:-nginx:stable-alpine}
     image: food-view:latest
     container_name: food-view
     restart: unless-stopped
     expose:
-      - "80"
+      - "3000"
     networks:
       - food-net
     logging:
