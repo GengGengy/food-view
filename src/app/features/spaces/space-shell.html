@@ -2,7 +2,7 @@
   <app-topbar [title]="ctx.space()?.name || ''" />
 
   @if (loading()) {
-    <div class="empty">加载空间中…</div>
+    <div class="empty loading-line"><span class="spinner"></span>加载空间中…</div>
   } @else if (ctx.space(); as space) {
     <div class="space-meta">
       <div class="btn-row">

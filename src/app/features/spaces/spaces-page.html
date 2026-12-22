@@ -9,7 +9,7 @@
   </div>
 
   @if (loading()) {
-    <div class="empty">加载中…</div>
+    <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
   } @else if (spaces().length === 0) {
     <div class="empty">{{ keyword() ? '没有匹配的空间' : '还没有空间，点击「新建空间」开始吧' }}</div>
   } @else {
@@ -38,7 +38,10 @@
             @if (canEdit(space)) {
               <span class="btn-row" style="margin-left: auto">
                 <button class="btn small ghost" (click)="openEdit(space, $event)" title="编辑空间名称和描述">编辑</button>
-                <button class="btn small danger" (click)="remove(space, $event)" title="移入废弃空间">删除</button>
+                <button class="btn small danger" (click)="remove(space, $event)" title="移入废弃空间" [disabled]="!!removingId()">
+                  @if (removingId() === space.id) { <span class="spinner"></span> }
+                  {{ removingId() === space.id ? '删除中…' : '删除' }}
+                </button>
               </span>
             }
           </div>
@@ -48,7 +51,10 @@
 
     @if (hasMore()) {
       <div class="load-more" appInfiniteScroll [disabled]="!hasMore() || loadingMore()" (appInfiniteScroll)="loadMore()">
-        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+          @if (loadingMore()) { <span class="spinner"></span> }
+          {{ loadingMore() ? '加载中…' : '加载更多' }}
+        </button>
       </div>
     } @else if (spaces().length > 6) {
       <div class="end-note">已加载全部 {{ spaces().length }} 个空间</div>
@@ -73,7 +79,10 @@
           @if (error()) { <p class="error-text">{{ error() }}</p> }
           <div class="btn-row" style="justify-content: flex-end">
             <button type="button" class="btn ghost" (click)="showCreate.set(false)">取消</button>
-            <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? '创建中…' : '创建' }}</button>
+            <button type="submit" class="btn primary" [disabled]="busy()">
+              @if (busy()) { <span class="spinner"></span> }
+              {{ busy() ? '创建中…' : '创建' }}
+            </button>
           </div>
         </form>
       </div>
@@ -96,7 +105,10 @@
         </div>
         <div class="btn-row" style="justify-content: flex-end">
           <button type="button" class="btn ghost" (click)="showEdit.set(false)">取消</button>
-          <button type="button" class="btn primary" (click)="saveEdit()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
+          <button type="button" class="btn primary" (click)="saveEdit()" [disabled]="busy()">
+            @if (busy()) { <span class="spinner"></span> }
+            {{ busy() ? '保存中…' : '保存' }}
+          </button>
         </div>
       </div>
     </div>

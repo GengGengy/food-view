@@ -15,6 +15,7 @@
           <button class="btn primary small" (click)="openComposer()">＋ 发送消息</button>
         }
         <button class="btn small ghost" (click)="markAllRead()" [disabled]="unreadCount() === 0 || markingAll()">
+          @if (markingAll()) { <span class="spinner"></span> }
           {{ markingAll() ? '处理中…' : '全部已读' }}
         </button>
       </div>
@@ -29,7 +30,7 @@
     </div>
 
     @if (loading()) {
-      <div class="empty">加载中…</div>
+      <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
     } @else if (messages().length === 0) {
       <div class="empty">
         {{ readFilter() === 'unread' ? '没有未读消息' : readFilter() === 'read' ? '没有已读消息' : '暂时没有消息' }}
@@ -49,6 +50,7 @@
               <div class="msg-title-row">
                 <h4>{{ message.title }}</h4>
                 @if (!message.readAt) { <span class="badge orange">未读</span> }
+                @if (readingId() === message.id) { <span class="spinner" aria-label="加载中"></span> }
               </div>
               @if (message.body) { <p>{{ message.body }}</p> }
               <div class="msg-meta">
@@ -73,7 +75,10 @@
 
       @if (hasMore()) {
         <div class="load-more" appInfiniteScroll [disabled]="!hasMore() || loadingMore()" (appInfiniteScroll)="loadMore()">
-          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+            @if (loadingMore()) { <span class="spinner"></span> }
+            {{ loadingMore() ? '加载中…' : '加载更多' }}
+          </button>
         </div>
       } @else {
         <div class="end-note">已加载全部 {{ messages().length }} 条消息</div>
@@ -265,6 +270,7 @@
       <div class="btn-row composer-actions">
         <button type="button" class="btn ghost" (click)="closeComposer()" [disabled]="sending()">取消</button>
         <button type="button" class="btn primary" (click)="sendMessage()" [disabled]="sending()">
+          @if (sending()) { <span class="spinner"></span> }
           {{ sending() ? '发送中…' : '发送消息' }}
         </button>
       </div>

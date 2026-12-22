@@ -48,7 +48,11 @@ export class VotesPage implements OnDestroy {
   readonly expandedCategories = signal(false);
   readonly expandedDishes = signal(false);
   readonly fieldErrors = signal<FieldErrors>({});
+  readonly creating = signal(false);
+  readonly closingId = signal('');
+  readonly metaLoading = signal(true);
   readonly highlight = this.route.snapshot.queryParamMap.get('highlight');
+  private metaPending = 3;
   private searchTimer?: ReturnType<typeof setTimeout>;
 
   readonly candidateDishes = computed(() => {
@@ -76,9 +80,23 @@ export class VotesPage implements OnDestroy {
 
   loadMeta(): void {
     const id = this.ctx.spaceId();
-    this.api.listCategories(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.categories.set(res.items), error: () => {} });
-    this.api.listDishes(id, { page: 1, pageSize: 200 }).subscribe({ next: (res) => this.dishes.set(res.items), error: () => {} });
-    this.api.listMembers(id, { pageSize: 200 }).subscribe({ next: (res) => this.members.set(res.items), error: () => {} });
+    this.api.listCategories(id, { page: 1, pageSize: 200 }).subscribe({
+      next: (res) => { this.categories.set(res.items); this.markMetaDone(); },
+      error: () => this.markMetaDone(),
+    });
+    this.api.listDishes(id, { page: 1, pageSize: 200 }).subscribe({
+      next: (res) => { this.dishes.set(res.items); this.markMetaDone(); },
+      error: () => this.markMetaDone(),
+    });
+    this.api.listMembers(id, { pageSize: 200 }).subscribe({
+      next: (res) => { this.members.set(res.items); this.markMetaDone(); },
+      error: () => this.markMetaDone(),
+    });
+  }
+
+  private markMetaDone(): void {
+    this.metaPending = Math.max(0, this.metaPending - 1);
+    if (this.metaPending === 0) this.metaLoading.set(false);
   }
 
   load(reset = true): void {
@@ -181,6 +199,8 @@ export class VotesPage implements OnDestroy {
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) return;
+    if (this.creating()) return;
+    this.creating.set(true);
     this.api
       .createVote(this.ctx.spaceId(), {
         title: this.title().trim(),
@@ -194,6 +214,7 @@ export class VotesPage implements OnDestroy {
       })
       .subscribe({
         next: () => {
+          this.creating.set(false);
           this.toast.success('投票已发起，可复制邀请链接发给参与成员');
           this.showCreate.set(false);
           this.selectedIds.set([]);
@@ -203,7 +224,10 @@ export class VotesPage implements OnDestroy {
           this.deadline.set(this.endOfToday());
           this.load(true);
         },
-        error: (err) => this.toast.error(apiError(err)),
+        error: (err) => {
+          this.creating.set(false);
+          this.toast.error(apiError(err));
+        },
       });
   }
 
@@ -215,12 +239,18 @@ export class VotesPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.closingId()) return;
+    this.closingId.set(vote.id);
     this.api.closeVote(vote.id).subscribe({
       next: () => {
+        this.closingId.set('');
         this.toast.success('投票已结束');
         this.load(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.closingId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 

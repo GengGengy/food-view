@@ -63,6 +63,11 @@ export class DishesPage implements OnDestroy {
   readonly dishDraft = signal<DishDraft>(this.emptyDraft());
   readonly fieldErrors = signal<FieldErrors>({});
   readonly categoryError = signal('');
+  readonly categoryBusy = signal(false);
+  readonly deletingCategoryId = signal('');
+  readonly openingDishId = signal('');
+  readonly dishSaving = signal(false);
+  readonly deletingDishId = signal('');
   private searchTimer?: ReturnType<typeof setTimeout>;
 
   readonly categoryName = (id: string): string =>
@@ -172,8 +177,11 @@ export class DishesPage implements OnDestroy {
       this.categoryError.set('分类名称已存在');
       return;
     }
+    if (this.categoryBusy()) return;
+    this.categoryBusy.set(true);
     this.api.createCategory(this.ctx.spaceId(), name).subscribe({
       next: (category) => {
+        this.categoryBusy.set(false);
         this.categories.update((items) => [...items, category]);
         this.selected.set(category.id);
         this.newCategory.set('');
@@ -181,7 +189,10 @@ export class DishesPage implements OnDestroy {
         this.toast.success('分类已添加');
         this.loadDishes(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.categoryBusy.set(false);
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -195,13 +206,19 @@ export class DishesPage implements OnDestroy {
       this.toast.error(error);
       return;
     }
+    if (this.categoryBusy()) return;
+    this.categoryBusy.set(true);
     this.api.renameCategory(draft.id, draft.name.trim()).subscribe({
       next: (updated) => {
+        this.categoryBusy.set(false);
         this.categories.update((items) => items.map((c) => (c.id === updated.id ? updated : c)));
         this.editingCategory.set(null);
         this.toast.success('分类已更新');
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.categoryBusy.set(false);
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -213,8 +230,11 @@ export class DishesPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.deletingCategoryId()) return;
+    this.deletingCategoryId.set(category.id);
     this.api.deleteCategory(category.id).subscribe({
       next: () => {
+        this.deletingCategoryId.set('');
         this.toast.success('分类已删除');
         this.categories.update((items) => items.filter((c) => c.id !== category.id));
         if (this.selected() === category.id) {
@@ -224,7 +244,10 @@ export class DishesPage implements OnDestroy {
           this.loadDishes(true);
         }
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.deletingCategoryId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -236,8 +259,11 @@ export class DishesPage implements OnDestroy {
       this.showDish.set(true);
       return;
     }
+    if (this.openingDishId()) return;
+    this.openingDishId.set(dish.id);
     this.api.listRecipesByDish(dish.id).subscribe({
       next: (recipes) => {
+        this.openingDishId.set('');
         this.dishDraft.set({
           id: dish.id,
           categoryId: dish.categoryId,
@@ -256,7 +282,10 @@ export class DishesPage implements OnDestroy {
         });
         this.showDish.set(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.openingDishId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -339,6 +368,7 @@ export class DishesPage implements OnDestroy {
       this.toast.error('请检查表单中标红的字段');
       return;
     }
+    if (this.dishSaving()) return;
     const body: DishInput = {
       categoryId: draft.categoryId,
       name: draft.name.trim(),
@@ -364,13 +394,18 @@ export class DishesPage implements OnDestroy {
     const request$ = draft.id
       ? this.api.updateDish(draft.id, body)
       : this.api.createDish(this.ctx.spaceId(), body);
+    this.dishSaving.set(true);
     request$.subscribe({
       next: () => {
+        this.dishSaving.set(false);
         this.toast.success(draft.id ? '菜品已更新' : '菜品已添加');
         this.showDish.set(false);
         this.loadDishes(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.dishSaving.set(false);
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -382,13 +417,19 @@ export class DishesPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.deletingDishId()) return;
+    this.deletingDishId.set(dish.id);
     this.api.deleteDish(dish.id).subscribe({
       next: () => {
+        this.deletingDishId.set('');
         this.toast.success('菜品已删除');
         this.dishes.update((items) => items.filter((d) => d.id !== dish.id));
         this.total.update((t) => Math.max(0, t - 1));
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.deletingDishId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 

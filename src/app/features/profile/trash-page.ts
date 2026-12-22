@@ -23,6 +23,7 @@ export class TrashPage implements OnDestroy {
   readonly loading = signal(true);
   readonly loadingMore = signal(false);
   readonly keyword = signal('');
+  readonly restoringId = signal('');
   private searchTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
@@ -79,12 +80,18 @@ export class TrashPage implements OnDestroy {
       this.toast.error('只有空间管理员或系统管理员可以恢复');
       return;
     }
+    if (this.restoringId()) return;
+    this.restoringId.set(space.id);
     this.api.restoreSpace(space.id).subscribe({
       next: () => {
+        this.restoringId.set('');
         this.toast.success(`已恢复空间「${space.name}」`);
         this.spaces.update((items) => items.filter((s) => s.id !== space.id));
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.restoringId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 

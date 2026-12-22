@@ -33,6 +33,7 @@ export class MessagesPage implements OnDestroy {
   readonly readFilter = signal<ReadFilter>('all');
   readonly unreadCount = signal(0);
   readonly markingAll = signal(false);
+  readonly readingId = signal('');
 
   // ---------- 管理员发送消息 ----------
   readonly showComposer = signal(false);
@@ -145,8 +146,11 @@ export class MessagesPage implements OnDestroy {
     const link = (message.link ?? '').trim();
     const expired = this.isLinkExpired(message);
     if (!message.readAt) {
+      if (this.readingId()) return;
+      this.readingId.set(message.id);
       this.api.readMessages([message.id]).subscribe({
         next: (updated) => {
+          this.readingId.set('');
           if (this.readFilter() === 'unread') {
             this.load(true);
           } else {
@@ -160,6 +164,7 @@ export class MessagesPage implements OnDestroy {
           this.go(link, expired);
         },
         error: (err) => {
+          this.readingId.set('');
           this.toast.error(apiError(err));
           this.go(link, expired);
         },

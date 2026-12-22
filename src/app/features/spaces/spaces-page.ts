@@ -34,6 +34,7 @@ export class SpacesPage implements OnDestroy {
   readonly showCreate = signal(false);
   readonly showEdit = signal(false);
   readonly busy = signal(false);
+  readonly removingId = signal('');
   readonly error = signal('');
   readonly fieldErrors = signal<FieldErrors>({});
   readonly editDraft = signal<{ id: string; name: string; description: string } | null>(null);
@@ -180,12 +181,18 @@ export class SpacesPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.removingId()) return;
+    this.removingId.set(space.id);
     this.api.deleteSpace(space.id).subscribe({
       next: () => {
+        this.removingId.set('');
         this.toast.success('空间已移入废弃空间，可随时恢复');
         this.spaces.update((items) => items.filter((item) => item.id !== space.id));
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.removingId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 

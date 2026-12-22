@@ -18,7 +18,7 @@
     </div>
 
     @if (loading()) {
-      <div class="empty">加载中…</div>
+      <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
     } @else if (items().length === 0) {
       <div class="empty">{{ keyword() ? '没有匹配的食材' : '还没有食材，点击「新增食材」添加' }}</div>
     } @else {
@@ -30,7 +30,10 @@
               @if (ctx.canManage()) {
                 <span class="btn-row">
                   <button class="btn small ghost" (click)="openEditor(item)">编辑</button>
-                  <button class="btn small danger" (click)="remove(item)">删除</button>
+                  <button class="btn small danger" (click)="remove(item)" [disabled]="!!deletingIngredientId()">
+                    @if (deletingIngredientId() === item.id) { <span class="spinner"></span> }
+                    {{ deletingIngredientId() === item.id ? '删除中…' : '删除' }}
+                  </button>
                 </span>
               }
             </div>
@@ -46,7 +49,10 @@
 
       @if (hasMore()) {
         <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
-          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+            @if (loadingMore()) { <span class="spinner"></span> }
+            {{ loadingMore() ? '加载中…' : '加载更多' }}
+          </button>
         </div>
       }
     }
@@ -65,21 +71,30 @@
         ariaLabel="单位类型"
         (valueChange)="unitKindDraft.set($any($event))"
       />
-      <button class="btn small primary" (click)="addUnit()">添加</button>
+      <button class="btn small primary" (click)="addUnit()" [disabled]="addingUnit()">
+        @if (addingUnit()) { <span class="spinner"></span> }
+        {{ addingUnit() ? '添加中…' : '添加' }}
+      </button>
     </div>
     @if (unitError()) { <span class="error-text">{{ unitError() }}</span> }
 
     <div class="unit-list">
+      @if (unitsLoading()) {
+        <div class="muted small loading-line"><span class="spinner"></span>加载中…</div>
+      } @else {
       @for (unit of units(); track unit.id) {
         <div class="unit-item">
           <span>
             <b>{{ unit.name }}</b>
             <span class="badge gray">{{ unit.kind === 'ALL' ? '通用' : (unit.kind === 'FOOD' ? '食品' : '调料') }}</span>
           </span>
-          <button class="btn small ghost danger" (click)="removeUnit(unit)" title="删除单位">×</button>
+          <button class="btn small ghost danger" (click)="removeUnit(unit)" title="删除单位" [disabled]="!!deletingUnitId()">
+            @if (deletingUnitId() === unit.id) { <span class="spinner"></span> } @else { × }
+          </button>
         </div>
       } @empty {
         <div class="muted small">暂无单位</div>
+      }
       }
     </div>
   </div>
@@ -119,8 +134,11 @@
         </div>
       </div>
       <div class="btn-row" style="justify-content: flex-end">
-        <button class="btn ghost" (click)="showEditor.set(false)">取消</button>
-        <button class="btn primary" (click)="save()">保存</button>
+        <button class="btn ghost" (click)="showEditor.set(false)" [disabled]="savingIngredient()">取消</button>
+        <button class="btn primary" (click)="save()" [disabled]="savingIngredient()">
+          @if (savingIngredient()) { <span class="spinner"></span> }
+          {{ savingIngredient() ? '保存中…' : '保存' }}
+        </button>
       </div>
     </div>
   </div>

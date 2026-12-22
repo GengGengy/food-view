@@ -12,6 +12,9 @@
       <div>
         <h2>选择转盘菜品</h2>
         <span class="muted small">已选 {{ selectedIds().length }} / {{ maxDishes }} 道 · 选择会保存到该空间，所有成员共用</span>
+        @if (metaLoading()) {
+          <span class="muted small loading-line" style="margin-left: 8px"><span class="spinner"></span>加载转盘配置…</span>
+        }
       </div>
       <div class="btn-row">
         <input class="search-input" [value]="keyword()" (input)="onSearch($any($event.target).value)" placeholder="搜索菜品" aria-label="搜索转盘菜品" />
@@ -29,7 +32,7 @@
     </div>
 
     @if (loading()) {
-      <div class="empty">加载中…</div>
+      <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
     } @else if (dishes().length === 0) {
       <div class="empty">{{ keyword() ? '没有匹配的菜品' : '暂无菜品，请先在「选菜」中添加' }}</div>
     } @else {
@@ -49,7 +52,10 @@
       }
       @if (hasMore()) {
         <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
-          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+            @if (loadingMore()) { <span class="spinner"></span> }
+            {{ loadingMore() ? '加载中…' : '加载更多' }}
+          </button>
         </div>
       }
     }
@@ -59,7 +65,7 @@
         <div class="selected-head">
           <b>已选 {{ selectedIds().length }} 道</b>
           @if (configSaving()) {
-            <span class="save-state">保存中…</span>
+            <span class="save-state loading-line"><span class="spinner"></span>保存中…</span>
           } @else if (configSaved()) {
             <span class="save-state ok">已保存到空间</span>
           } @else {
@@ -140,7 +146,7 @@
         <div class="wheel-result">今天就吃：{{ result()!.name }}</div>
         <div class="record-state">
           @if (recordStatus() === 'saving') {
-            正在保存本次记录…
+            <span class="loading-line"><span class="spinner"></span>正在保存本次记录…</span>
           } @else if (recordStatus() === 'saved') {
             <span class="ok">本次转盘记录已保存</span>
             @if (voteStatus() === 'saved') { <span class="ok">· 投票结果已提交</span> }

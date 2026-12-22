@@ -22,6 +22,7 @@
           <input id="email" type="email" formControlName="email" placeholder="you@example.com" [autocomplete]="isRegister ? 'off' : 'email'" [class.invalid]="fieldErrors()['email']" (input)="clearError('email')" />
           @if (isRegister) {
             <button type="button" class="btn" (click)="sendCode()" [disabled]="sending() || countdown() > 0" style="white-space: nowrap">
+              @if (sending()) { <span class="spinner"></span> }
               {{ sending() ? '发送中…' : (countdown() > 0 ? countdown() + 's 后重发' : '发送验证码') }}
             </button>
           }
@@ -49,6 +50,7 @@
       }
       @if (error()) { <p class="error-text">{{ error() }}</p> }
       <button class="btn primary" style="width: 100%; margin-top: 8px" type="submit" [disabled]="busy()">
+        @if (busy()) { <span class="spinner"></span> }
         {{ busy() ? '处理中…' : (isRegister ? '注册' : '登录') }}
       </button>
     </form>

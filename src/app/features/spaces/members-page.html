@@ -11,7 +11,7 @@
   </div>
 
   @if (loading()) {
-    <div class="empty">加载中…</div>
+    <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
   } @else if (members().length === 0) {
     <div class="empty">{{ keyword() ? '没有匹配的成员' : '暂无共享成员' }}</div>
   } @else {
@@ -38,7 +38,10 @@
               <button class="btn small ghost" (click)="openNoteEdit(member)">编辑别名</button>
               @if (canEditPermission(member)) {
                 <button class="btn small ghost" (click)="openPermissionEdit(member)">管理员权限</button>
-                <button class="btn small danger" (click)="remove(member)">移除</button>
+                <button class="btn small danger" (click)="remove(member)" [disabled]="!!removingId()">
+                  @if (removingId() === member.id) { <span class="spinner"></span> }
+                  {{ removingId() === member.id ? '移除中…' : '移除' }}
+                </button>
               }
             </div>
           }
@@ -48,7 +51,10 @@
 
     @if (hasMore()) {
       <div class="load-more" appInfiniteScroll [disabled]="!hasMore() || loadingMore()" (appInfiniteScroll)="loadMore()">
-        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+          @if (loadingMore()) { <span class="spinner"></span> }
+          {{ loadingMore() ? '加载中…' : '加载更多' }}
+        </button>
       </div>
     }
   }
@@ -131,6 +137,7 @@
       <div class="btn-row" style="justify-content: flex-end; margin-top: 12px">
         <button type="button" class="btn ghost" (click)="showAdd.set(false)">取消</button>
         <button type="button" class="btn primary" (click)="confirmAdd()" [disabled]="busy()">
+          @if (busy()) { <span class="spinner"></span> }
           {{ busy() ? '发送中…' : (pickedUsers().length ? '发送 ' + pickedUsers().length + ' 份邀请' : '发送邀请') }}
         </button>
       </div>
@@ -156,7 +163,10 @@
       </div>
       <div class="btn-row" style="justify-content: flex-end; margin-top: 12px">
         <button type="button" class="btn ghost" (click)="editingNote.set(null)">取消</button>
-        <button type="button" class="btn primary" (click)="saveNote()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
+        <button type="button" class="btn primary" (click)="saveNote()" [disabled]="busy()">
+          @if (busy()) { <span class="spinner"></span> }
+          {{ busy() ? '保存中…' : '保存' }}
+        </button>
       </div>
     </div>
   </div>
@@ -179,7 +189,10 @@
       </label>
       <div class="btn-row" style="justify-content: flex-end; margin-top: 12px">
         <button type="button" class="btn ghost" (click)="editingPermission.set(null)">取消</button>
-        <button type="button" class="btn primary" (click)="savePermission()" [disabled]="busy()">{{ busy() ? '保存中…' : '保存' }}</button>
+        <button type="button" class="btn primary" (click)="savePermission()" [disabled]="busy()">
+          @if (busy()) { <span class="spinner"></span> }
+          {{ busy() ? '保存中…' : '保存' }}
+        </button>
       </div>
     </div>
   </div>

@@ -67,6 +67,7 @@ export class MembersPage implements OnDestroy {
   // 编辑权限（仅管理员）
   readonly editingPermission = signal<SpaceMember | null>(null);
   readonly editCanManage = signal(false);
+  readonly removingId = signal('');
 
   readonly pickedIds = computed(() => this.pickedUsers().map((u) => u.id));
 
@@ -342,12 +343,18 @@ export class MembersPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.removingId()) return;
+    this.removingId.set(member.id);
     this.api.removeMember(this.ctx.spaceId(), member.id).subscribe({
       next: () => {
+        this.removingId.set('');
         this.toast.success('成员已移除');
         this.members.update((items) => items.filter((m) => m.id !== member.id));
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.removingId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 

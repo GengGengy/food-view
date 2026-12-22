@@ -13,7 +13,7 @@
   </div>
 
   @if (loading()) {
-    <div class="empty">加载中…</div>
+    <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
   } @else if (grouped().length === 0) {
     <div class="empty">{{ keyword() ? '没有匹配的记录' : '暂无记录' }}</div>
   } @else {
@@ -41,7 +41,10 @@
 
     @if (hasMore()) {
       <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
-        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+        <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+          @if (loadingMore()) { <span class="spinner"></span> }
+          {{ loadingMore() ? '加载中…' : '加载更多' }}
+        </button>
       </div>
     }
   }

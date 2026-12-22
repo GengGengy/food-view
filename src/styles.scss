@@ -474,3 +474,15 @@ input.invalid, textarea.invalid,
 
 /* 下拉列表滚动加载提示 */
 .combo-more { padding: 8px 6px 4px; text-align: center; color: var(--muted); font-size: 12px; }
+
+/* ===================== 通用加载转圈 ===================== */
+.spinner {
+  display: inline-block; width: 14px; height: 14px; box-sizing: border-box;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: fv-spin .7s linear infinite; vertical-align: -2px; margin-right: 6px;
+  flex-shrink: 0;
+}
+.btn .spinner { width: 12px; height: 12px; border-width: 2px; margin-right: 5px; }
+.btn .spinner:only-child { margin-right: 0; }
+@keyframes fv-spin { to { transform: rotate(360deg); } }
+.loading-line { display: inline-flex; align-items: center; gap: 2px; }

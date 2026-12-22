@@ -19,7 +19,7 @@
       </div>
 
       @if (userLoading()) {
-        <div class="empty">加载中…</div>
+        <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
       } @else if (users().length === 0) {
         <div class="empty">暂无账号</div>
       } @else {
@@ -36,11 +36,17 @@
               <div class="admin-actions">
                 @if (user.isAdmin) { <span class="badge blue">管理员</span> }
                 @if (user.deletedAt) { <span class="badge gray">已停用</span> }
-                <button class="btn small" (click)="openEditor(user)">编辑</button>
+                <button class="btn small" (click)="openEditor(user)" [disabled]="!!userActionId()">编辑</button>
                 @if (user.deletedAt) {
-                  <button class="btn small primary" (click)="restoreUser(user)">恢复</button>
+                  <button class="btn small primary" (click)="restoreUser(user)" [disabled]="!!userActionId()">
+                    @if (userActionId() === 'restore:' + user.id) { <span class="spinner"></span> }
+                    {{ userActionId() === 'restore:' + user.id ? '恢复中…' : '恢复' }}
+                  </button>
                 } @else if (user.id !== auth.user()?.id) {
-                  <button class="btn small danger" (click)="removeUser(user)">停用</button>
+                  <button class="btn small danger" (click)="removeUser(user)" [disabled]="!!userActionId()">
+                    @if (userActionId() === 'remove:' + user.id) { <span class="spinner"></span> }
+                    {{ userActionId() === 'remove:' + user.id ? '停用中…' : '停用' }}
+                  </button>
                 }
               </div>
             </div>
@@ -48,7 +54,10 @@
         </div>
         @if (userHasMore()) {
           <div class="load-more" appInfiniteScroll [disabled]="!userHasMore() || userLoadingMore()" (appInfiniteScroll)="loadMoreUsers()">
-            <button class="btn" (click)="loadMoreUsers()" [disabled]="userLoadingMore()">{{ userLoadingMore() ? '加载中…' : '加载更多' }}</button>
+            <button class="btn" (click)="loadMoreUsers()" [disabled]="userLoadingMore()">
+              @if (userLoadingMore()) { <span class="spinner"></span> }
+              {{ userLoadingMore() ? '加载中…' : '加载更多' }}
+            </button>
           </div>
         }
       }
@@ -66,7 +75,7 @@
       </div>
 
       @if (spaceLoading()) {
-        <div class="empty">加载中…</div>
+        <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
       } @else if (spaces().length === 0) {
         <div class="empty">暂无空间</div>
       } @else {
@@ -82,14 +91,20 @@
               </div>
               <div class="admin-actions">
                 <a class="btn small primary" [routerLink]="['/spaces', space.id, 'dishes']">管理空间</a>
-                <button class="btn small danger" (click)="removeSpace(space)">删除</button>
+                <button class="btn small danger" (click)="removeSpace(space)" [disabled]="!!spaceActionId()">
+                  @if (spaceActionId() === space.id) { <span class="spinner"></span> }
+                  {{ spaceActionId() === space.id ? '删除中…' : '删除' }}
+                </button>
               </div>
             </div>
           }
         </div>
         @if (spaceHasMore()) {
           <div class="load-more" appInfiniteScroll [disabled]="!spaceHasMore() || spaceLoadingMore()" (appInfiniteScroll)="loadMoreSpaces()">
-            <button class="btn" (click)="loadMoreSpaces()" [disabled]="spaceLoadingMore()">{{ spaceLoadingMore() ? '加载中…' : '加载更多' }}</button>
+            <button class="btn" (click)="loadMoreSpaces()" [disabled]="spaceLoadingMore()">
+              @if (spaceLoadingMore()) { <span class="spinner"></span> }
+              {{ spaceLoadingMore() ? '加载中…' : '加载更多' }}
+            </button>
           </div>
         }
       }
@@ -98,7 +113,7 @@
 </div>
 
 @if (showEditor()) {
-  <div class="modal-backdrop" (click)="showEditor.set(false)">
+  <div class="modal-backdrop" (click)="closeEditor()">
     <div class="modal" (click)="$event.stopPropagation()">
       <h2>{{ draft().id ? '编辑账号' : '新建账号' }}</h2>
       <div class="field">
@@ -131,8 +146,11 @@
         </label>
       }
       <div class="btn-row" style="justify-content: flex-end; margin-top: 16px">
-        <button class="btn ghost" (click)="showEditor.set(false)">取消</button>
-        <button class="btn primary" (click)="saveUser()">保存</button>
+        <button class="btn ghost" (click)="closeEditor()" [disabled]="saving()">取消</button>
+        <button class="btn primary" (click)="saveUser()" [disabled]="saving()">
+          @if (saving()) { <span class="spinner"></span> }
+          {{ saving() ? '保存中…' : '保存' }}
+        </button>
       </div>
     </div>
   </div>

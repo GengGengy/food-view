@@ -123,6 +123,7 @@ export class WheelPage implements OnDestroy {
   readonly configDishes = signal<WheelItemView[]>([]);
   readonly selectedIds = signal<string[]>([]);
   readonly activeVote = signal<Vote | null>(null);
+  readonly metaLoading = signal(true);
   readonly categoryId = signal('');
   readonly keyword = signal('');
   readonly page = signal(1);
@@ -147,6 +148,7 @@ export class WheelPage implements OnDestroy {
   private spinTimer?: ReturnType<typeof setTimeout>;
   private saveInFlight = false;
   private savePending = false;
+  private metaPending = 3;
   private spinDone = false;
   private spinHadVote = false;
 
@@ -180,20 +182,29 @@ export class WheelPage implements OnDestroy {
   loadMeta(): void {
     const spaceId = this.ctx.spaceId();
     this.api.listCategories(spaceId, { page: 1, pageSize: 200 }).subscribe({
-      next: (res) => this.categories.set(res.items),
-      error: () => undefined,
+      next: (res) => { this.categories.set(res.items); this.markMetaDone(); },
+      error: () => this.markMetaDone(),
     });
     this.api.getWheelConfig(spaceId).subscribe({
       next: (config) => {
         this.selectedIds.set(config.dishIds);
         this.configDishes.set(config.dishes);
+        this.markMetaDone();
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.markMetaDone();
+        this.toast.error(apiError(err));
+      },
     });
     this.api.activeVote(spaceId).subscribe({
-      next: (vote) => this.activeVote.set(vote),
-      error: () => undefined,
+      next: (vote) => { this.activeVote.set(vote); this.markMetaDone(); },
+      error: () => this.markMetaDone(),
     });
+  }
+
+  private markMetaDone(): void {
+    this.metaPending = Math.max(0, this.metaPending - 1);
+    if (this.metaPending === 0) this.metaLoading.set(false);
   }
 
   loadDishes(reset = true): void {

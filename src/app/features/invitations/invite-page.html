@@ -4,7 +4,7 @@
   <div class="invite-wrap">
     @if (loading()) {
       <div class="card invite-card">
-        <div class="empty">正在加载邀请信息…</div>
+        <div class="empty loading-line"><span class="spinner"></span>正在加载邀请信息…</div>
       </div>
     } @else if (error()) {
       <div class="card invite-card invite-state">
@@ -66,8 +66,12 @@
         </p>
 
         <div class="btn-row invite-actions">
-          <button type="button" class="btn ghost danger" (click)="reject()" [disabled]="acting()">拒绝邀请</button>
+          <button type="button" class="btn ghost danger" (click)="reject()" [disabled]="acting()">
+            @if (acting()) { <span class="spinner"></span> }
+            拒绝邀请
+          </button>
           <button type="button" class="btn primary" (click)="accept()" [disabled]="acting()">
+            @if (acting()) { <span class="spinner"></span> }
             {{ acting() ? '处理中…' : '接受邀请' }}
           </button>
         </div>

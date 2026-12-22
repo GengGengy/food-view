@@ -8,7 +8,10 @@
         @if (editingCategory()?.id === category.id) {
           <div style="display: flex; gap: 6px">
             <input [value]="editingCategory()!.name" (input)="editingCategory.set({ id: category.id, name: $any($event.target).value })" />
-            <button class="btn small primary" (click)="saveCategory()">保存</button>
+            <button class="btn small primary" (click)="saveCategory()" [disabled]="categoryBusy()">
+              @if (categoryBusy()) { <span class="spinner"></span> }
+              保存
+            </button>
           </div>
         } @else {
           <div class="category-item" [class.selected]="selected() === category.id" (click)="selectCategory(category.id)">
@@ -16,7 +19,9 @@
             @if (ctx.canManage()) {
               <span class="btn-row">
                 <button class="btn small icon ghost" title="重命名" (click)="editingCategory.set({ id: category.id, name: category.name }); $event.stopPropagation()">✎</button>
-                <button class="btn small icon ghost" title="删除" (click)="deleteCategory(category); $event.stopPropagation()">×</button>
+                <button class="btn small icon ghost" title="删除" (click)="deleteCategory(category); $event.stopPropagation()" [disabled]="!!deletingCategoryId()">
+                  @if (deletingCategoryId() === category.id) { <span class="spinner"></span> } @else { × }
+                </button>
               </span>
             }
           </div>
@@ -32,7 +37,10 @@
           <input [value]="newCategory()" (input)="newCategory.set($any($event.target).value); categoryError.set('')" placeholder="新分类名称（最多 20 字）" [class.invalid]="categoryError()" />
           @if (categoryError()) { <span class="error-text">{{ categoryError() }}</span> }
         </div>
-        <button class="btn small" (click)="addCategory()">＋ 添加分类</button>
+        <button class="btn small" (click)="addCategory()" [disabled]="categoryBusy()">
+          @if (categoryBusy()) { <span class="spinner"></span> }
+          ＋ 添加分类
+        </button>
       </div>
     }
   </div>
@@ -50,7 +58,7 @@
     </div>
 
     @if (loading()) {
-      <div class="empty">加载中…</div>
+      <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
     } @else if (dishes().length === 0) {
       <div class="empty">{{ keyword() ? '没有匹配的菜品' : '这里还没有菜品' }}</div>
     } @else {
@@ -72,8 +80,14 @@
             </div>
             @if (ctx.canManage()) {
               <div class="btn-row">
-                <button class="btn small ghost" (click)="openDish(dish)">编辑</button>
-                <button class="btn small danger" (click)="deleteDish(dish)">删除</button>
+                <button class="btn small ghost" (click)="openDish(dish)" [disabled]="!!openingDishId()">
+                  @if (openingDishId() === dish.id) { <span class="spinner"></span> }
+                  {{ openingDishId() === dish.id ? '加载中…' : '编辑' }}
+                </button>
+                <button class="btn small danger" (click)="deleteDish(dish)" [disabled]="!!deletingDishId()">
+                  @if (deletingDishId() === dish.id) { <span class="spinner"></span> }
+                  {{ deletingDishId() === dish.id ? '删除中…' : '删除' }}
+                </button>
               </div>
             }
           </div>
@@ -82,7 +96,10 @@
 
       @if (hasMore()) {
         <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
-          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+            @if (loadingMore()) { <span class="spinner"></span> }
+            {{ loadingMore() ? '加载中…' : '加载更多' }}
+          </button>
         </div>
       } @else if (dishes().length > 8) {
         <div class="end-note">已加载全部 {{ total() }} 道菜品</div>
@@ -204,8 +221,11 @@
       </div>
 
       <div class="btn-row" style="justify-content: flex-end; margin-top: 16px">
-        <button type="button" class="btn ghost" (click)="showDish.set(false)">取消</button>
-        <button type="button" class="btn primary" (click)="saveDish()">保存</button>
+        <button type="button" class="btn ghost" (click)="showDish.set(false)" [disabled]="dishSaving()">取消</button>
+        <button type="button" class="btn primary" (click)="saveDish()" [disabled]="dishSaving()">
+          @if (dishSaving()) { <span class="spinner"></span> }
+          {{ dishSaving() ? '保存中…' : '保存' }}
+        </button>
       </div>
     </div>
   </div>

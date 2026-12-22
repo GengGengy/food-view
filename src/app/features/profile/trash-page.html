@@ -14,7 +14,7 @@
     </div>
 
     @if (loading()) {
-      <div class="empty">加载中…</div>
+      <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
     } @else if (spaces().length === 0) {
       <div class="empty">{{ keyword() ? '没有匹配的废弃空间' : '没有废弃的空间' }}</div>
     } @else {
@@ -40,7 +40,10 @@
             </div>
             <div class="btn-row">
               @if (canRestore(space)) {
-                <button class="btn small primary" (click)="restore(space)">恢复</button>
+                <button class="btn small primary" (click)="restore(space)" [disabled]="!!restoringId()">
+                  @if (restoringId() === space.id) { <span class="spinner"></span> }
+                  {{ restoringId() === space.id ? '恢复中…' : '恢复' }}
+                </button>
               } @else {
                 <span class="muted small">只读，不能恢复</span>
               }
@@ -51,7 +54,10 @@
 
       @if (hasMore()) {
         <div class="load-more" appInfiniteScroll [disabled]="!hasMore() || loadingMore()" (appInfiniteScroll)="loadMore()">
-          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+          <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+            @if (loadingMore()) { <span class="spinner"></span> }
+            {{ loadingMore() ? '加载中…' : '加载更多' }}
+          </button>
         </div>
       }
     }

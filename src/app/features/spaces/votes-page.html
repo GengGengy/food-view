@@ -12,7 +12,7 @@
 </div>
 
 @if (loading()) {
-  <div class="empty">加载中…</div>
+  <div class="empty loading-line"><span class="spinner"></span>加载中…</div>
 } @else if (votes().length === 0) {
   <div class="empty">{{ keyword() ? '没有匹配的投票' : '还没有投票，点击「发起投票」开始' }}</div>
 } @else {
@@ -36,7 +36,10 @@
           </span>
           <a class="btn small ghost" [routerLink]="['/spaces', ctx.spaceId(), 'votes', vote.id]">查看详情</a>
           @if (vote.status === 'OPEN' && ctx.canManage()) {
-            <button class="btn small danger" (click)="close(vote)">结束投票</button>
+            <button class="btn small danger" (click)="close(vote)" [disabled]="!!closingId()">
+              @if (closingId() === vote.id) { <span class="spinner"></span> }
+              {{ closingId() === vote.id ? '结束中…' : '结束投票' }}
+            </button>
           }
         </div>
       </div>
@@ -80,7 +83,10 @@
 
   @if (hasMore()) {
     <div class="load-more" appInfiniteScroll [disabled]="!hasMore()" (appInfiniteScroll)="loadMore()">
-      <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">{{ loadingMore() ? '加载中…' : '加载更多' }}</button>
+      <button class="btn" (click)="loadMore()" [disabled]="loadingMore()">
+        @if (loadingMore()) { <span class="spinner"></span> }
+        {{ loadingMore() ? '加载中…' : '加载更多' }}
+      </button>
     </div>
   }
 }
@@ -89,6 +95,9 @@
   <div class="modal-backdrop" (click)="showCreate.set(false)">
     <div class="modal" (click)="$event.stopPropagation()">
       <h2>发起投票</h2>
+      @if (metaLoading()) {
+        <div class="muted small loading-line" style="margin-bottom: 10px"><span class="spinner"></span>正在加载成员、分类和菜品…</div>
+      }
       <div class="field">
         <label>投票标题<span class="req">*</span></label>
         <input [value]="title()" (input)="title.set($any($event.target).value); clearError('title')" placeholder="最多 60 字" [class.invalid]="fieldErrors()['title']" />
@@ -172,8 +181,11 @@
         @if (fieldErrors()['dishIds']) { <span class="error-text">{{ fieldErrors()['dishIds'] }}</span> }
       </div>
       <div class="btn-row" style="justify-content: flex-end">
-        <button class="btn ghost" (click)="showCreate.set(false)">取消</button>
-        <button class="btn primary" (click)="create()">发起投票</button>
+        <button class="btn ghost" (click)="showCreate.set(false)" [disabled]="creating()">取消</button>
+        <button class="btn primary" (click)="create()" [disabled]="creating()">
+          @if (creating()) { <span class="spinner"></span> }
+          {{ creating() ? '发起中…' : '发起投票' }}
+        </button>
       </div>
     </div>
   </div>

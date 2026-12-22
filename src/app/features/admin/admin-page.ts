@@ -59,6 +59,9 @@ export class AdminPage implements OnDestroy {
     allowEmail: true,
   });
   readonly fieldErrors = signal<FieldErrors>({});
+  readonly saving = signal(false);
+  readonly userActionId = signal('');
+  readonly spaceActionId = signal('');
 
   private userTimer?: ReturnType<typeof setTimeout>;
   private spaceTimer?: ReturnType<typeof setTimeout>;
@@ -166,6 +169,11 @@ export class AdminPage implements OnDestroy {
     });
   }
 
+  closeEditor(): void {
+    if (this.saving()) return;
+    this.showEditor.set(false);
+  }
+
   openEditor(user?: User): void {
     this.fieldErrors.set({});
     this.draft.set(
@@ -194,6 +202,8 @@ export class AdminPage implements OnDestroy {
     });
     this.fieldErrors.set(errors);
     if (hasErrors(errors)) return;
+    if (this.saving()) return;
+    this.saving.set(true);
     const request$ = isEdit
       ? this.api.updateUser(draft.id, this.buildPatch(draft))
       : this.api.createUser({
@@ -204,11 +214,15 @@ export class AdminPage implements OnDestroy {
         });
     request$.subscribe({
       next: () => {
+        this.saving.set(false);
         this.toast.success(isEdit ? '账号已更新' : '账号已创建');
         this.showEditor.set(false);
         this.loadUsers(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -230,12 +244,19 @@ export class AdminPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.userActionId()) return;
+    const actionId = `remove:${user.id}`;
+    this.userActionId.set(actionId);
     this.api.deleteUser(user.id).subscribe({
       next: () => {
+        this.userActionId.set('');
         this.toast.success('账号已停用');
         this.loadUsers(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.userActionId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -247,12 +268,18 @@ export class AdminPage implements OnDestroy {
       danger: false,
     });
     if (!ok) return;
+    if (this.userActionId()) return;
+    this.userActionId.set(`restore:${user.id}`);
     this.api.restoreUser(user.id).subscribe({
       next: () => {
+        this.userActionId.set('');
         this.toast.success('账号已恢复');
         this.loadUsers(true);
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.userActionId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 
@@ -264,12 +291,18 @@ export class AdminPage implements OnDestroy {
       danger: true,
     });
     if (!ok) return;
+    if (this.spaceActionId()) return;
+    this.spaceActionId.set(space.id);
     this.api.deleteSpace(space.id).subscribe({
       next: () => {
+        this.spaceActionId.set('');
         this.toast.success('空间已移入废弃空间');
         this.spaces.update((items) => items.filter((item) => item.id !== space.id));
       },
-      error: (err) => this.toast.error(apiError(err)),
+      error: (err) => {
+        this.spaceActionId.set('');
+        this.toast.error(apiError(err));
+      },
     });
   }
 

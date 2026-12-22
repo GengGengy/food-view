@@ -6,7 +6,7 @@
         <span class="badge" [class.green]="!closed()" [class.gray]="closed()">{{ closed() ? '已结束' : '进行中' }}</span>
       </div>
       @if (loading()) {
-        <h2>加载中…</h2>
+        <h2 class="loading-line"><span class="spinner"></span>加载中…</h2>
       } @else if (error()) {
         <h2>{{ error() }}</h2>
       } @else if (vote(); as vote) {
@@ -75,7 +75,7 @@
       <div class="btn-row">
         <button type="button" class="btn primary" (click)="randomSelect()">随机选择 {{ vote.topN + 1 }} 道</button>
         @if (saveStatus() === 'saving') {
-          <span class="save-line">保存中…</span>
+          <span class="save-line loading-line"><span class="spinner"></span>保存中…</span>
         } @else if (saveStatus() === 'saved') {
           <span class="save-line ok">已自动保存</span>
         } @else if (saveStatus() === 'invalid' || saveStatus() === 'error') {

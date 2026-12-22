@@ -37,7 +37,10 @@
       </div>
       @if (error()) { <p class="error-text">{{ error() }}</p> }
       <div class="btn-row" style="justify-content: flex-end">
-        <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? '保存中…' : '保存修改' }}</button>
+        <button type="submit" class="btn primary" [disabled]="busy()">
+          @if (busy()) { <span class="spinner"></span> }
+          {{ busy() ? '保存中…' : '保存修改' }}
+        </button>
       </div>
     </form>
   </div>
