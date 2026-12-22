@@ -486,3 +486,10 @@ input.invalid, textarea.invalid,
 .btn .spinner:only-child { margin-right: 0; }
 @keyframes fv-spin { to { transform: rotate(360deg); } }
 .loading-line { display: inline-flex; align-items: center; gap: 2px; }
+div.loading-line { display: flex; align-items: center; }
+h2.loading-line { display: flex; align-items: center; gap: 2px; }
+.empty.loading-line {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 96px; box-sizing: border-box;
+}
+.empty.loading-line .spinner { width: 18px; height: 18px; margin-right: 0; }
